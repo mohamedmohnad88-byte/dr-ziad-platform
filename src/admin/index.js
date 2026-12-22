@@ -1,0 +1,673 @@
+import { getApp } from '../services/appCore.js';
+
+const app = getApp();
+
+// ─── Global state ─────────────────────────────────────────────────────────
+let selectedAttendanceLesson = null;
+
+// ─── Helpers ──────────────────────────────────────────────────────────────
+
+function showToast(message, type = 'success') {
+  const toast = document.createElement('div');
+  toast.className = `toast toast-${type}`;
+  toast.textContent = message;
+  document.body.appendChild(toast);
+  setTimeout(() => {
+    toast.classList.add('fade-out');
+    setTimeout(() => toast.remove(), 500);
+  }, 3500);
+}
+
+function confirmAction(message) {
+  return window.confirm(message);
+}
+
+function promptInput(message, defaultValue = '', type = 'text') {
+  const result = window.prompt(message, defaultValue);
+  return result === null ? undefined : result;
+}
+
+function formatDate(iso) {
+  return new Date(iso).toLocaleDateString('ar-EG', { year: 'numeric', month: '2-digit', day: '2-digit' });
+}
+
+function formatDateTime(iso) {
+  return new Date(iso).toLocaleString('ar-EG', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' });
+}
+
+// ─── Dashboard ────────────────────────────────────────────────────────────
+
+function refreshDashboard() {
+  const students = app.repo.listStudents();
+  const lessons = app.repo.listLessons();
+  const transactions = app.repo.listTransactions();
+  const attendance = app.repo.listAttendance();
+
+  document.getElementById('stat-students').textContent = students.length;
+  document.getElementById('stat-lessons').textContent = lessons.filter((l) => l.status === 'available').length;
+  document.getElementById('stat-transactions').textContent = transactions.length;
+  document.getElementById('stat-attendance').textContent = attendance.length;
+
+  const recentTx = transactions
+    .slice()
+    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+    .slice(0, 5);
+  renderList('recent-transactions', recentTx, (t) => {
+    const student = app.repo.getStudent(t.studentId);
+    const label = t.type === 'recharge' ? 'شحن' : 'شراء';
+    return `<div class="activity-item">
+      <strong>${label}</strong> ${student?.name || 'غير معروف'} — ${t.amount} ج.م
+    </div>`;
+  });
+
+  const announcements = app.repo
+    .listAnnouncements()
+    .filter((a) => a.published)
+    .slice()
+    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+    .slice(0, 5);
+  renderList('recent-announcements', announcements, (a) => `<div class="activity-item">${a.title}</div>`);
+}
+
+function renderList(containerId, items, renderer) {
+  const el = document.getElementById(containerId);
+  if (!el) return;
+  if (!items.length) {
+    el.innerHTML = '<div class="activity-item">لا توجد بيانات</div>';
+    return;
+  }
+  el.innerHTML = items.map(renderer).join('');
+}
+
+// ─── Students ─────────────────────────────────────────────────────────────
+
+function refreshStudentsTable() {
+  const container = document.getElementById('students-table');
+  const search = (document.getElementById('student-search')?.value || '').toLowerCase();
+  let students = app.repo.listStudents().filter((s) => s.name.toLowerCase().includes(search) || s.code.toLowerCase().includes(search));
+
+  if (!students.length) {
+    container.innerHTML = '<div class="empty-message">لا يوجد طلاب مسجلون بعد</div>';
+    return;
+  }
+
+  container.innerHTML = students
+    .map((s) => {
+      const wallet = app.wallet.getBalance(s.id);
+      return `<div class="student-row">
+        <div class="student-name">${s.name}</div>
+        <div class="student-code">${s.code}</div>
+        <div><span class="status-badge ${s.status}">${s.status === 'active' ? 'نشط' : 'غير نشط'}</span></div>
+        <div>${wallet.toFixed(2)} ج.م</div>
+        <div class="student-actions">
+          <button class="action-btn" data-action="edit-student" data-id="${s.id}">تعديل</button>
+          <button class="action-btn" data-action="toggle-student" data-id="${s.id}">${s.status === 'active' ? 'تعطيل' : 'تفعيل'}</button>
+          <button class="action-btn danger" data-action="delete-student" data-id="${s.id}">حذف</button>
+        </div>
+      </div>`;
+    })
+    .join('');
+}
+
+function handleStudentAction(action, id) {
+  const student = app.repo.getStudent(id);
+  if (!student) return;
+
+  if (action === 'delete-student') {
+    if (confirmAction(`هل تريد حذف الطالب "${student.name}" نهائياً؟`)) {
+      app.repo.deleteStudent(id);
+      showToast('تم حذف الطالب بنجاح');
+      refreshStudentsTable();
+      refreshDashboard();
+    }
+  } else if (action === 'toggle-student') {
+    const newStatus = student.status === 'active' ? 'inactive' : 'active';
+    app.repo.updateStudent(id, { status: newStatus });
+    showToast(`تم ${newStatus === 'active' ? 'تفعيل' : 'تعطيل'} الطالب`);
+    refreshStudentsTable();
+  } else if (action === 'edit-student') {
+    editStudent(student);
+  }
+}
+
+function editStudent(student) {
+  const name = promptInput('اسم الطالب', student.name);
+  if (name === undefined) return;
+  const phone = promptInput('رقم الهاتف', student.phone || '');
+  const notes = promptInput('ملاحظات', student.notes || '');
+  app.repo.updateStudent(student.id, { name, phone, notes });
+  showToast('تم تحديث بيانات الطالب');
+  refreshStudentsTable();
+}
+
+function addStudent() {
+  const name = promptInput('اسم الطالب');
+  if (!name) return;
+  const phone = promptInput('رقم الهاتف (اختياري)') || '';
+  const student = app.repo.createStudent({ name, phone });
+  showToast(`تم إنشاء الطالب. كود الدخول: ${student.code} — كلمة المرور: ${student.pin}`);
+  refreshStudentsTable();
+  refreshDashboard();
+}
+
+// ─── Lessons ──────────────────────────────────────────────────────────────
+
+function refreshLessonsList() {
+  const container = document.getElementById('lessons-list');
+  const search = (document.getElementById('lesson-search')?.value || '').toLowerCase();
+  const lessons = app.repo.listLessons().filter((l) => l.title.toLowerCase().includes(search));
+
+  if (!lessons.length) {
+    container.innerHTML = '<div class="empty-message">لا توجد دروس حالياً</div>';
+    return;
+  }
+
+  container.innerHTML = lessons
+    .map((l) => {
+      const resources = app.repo.getResourcesForLesson(l.id).length;
+      return `<div class="lesson-item glass">
+        <div class="lesson-item-info">
+          <h4>${l.title}</h4>
+          <p>${l.description}</p>
+          <div class="lesson-meta">
+            <span class="price">${l.price > 0 ? l.price + ' ج.م' : 'مجاني'}</span>
+            <span class="status-badge ${l.status === 'available' ? 'available' : 'unavailable'}">${
+              l.status === 'available' ? 'متاح' : 'غير متاح'
+            }</span>
+            <span>المصادر: ${resources}</span>
+          </div>
+        </div>
+        <div class="lesson-actions">
+          <button class="action-btn" data-action="edit-lesson" data-id="${l.id}">تعديل</button>
+          <button class="action-btn danger" data-action="delete-lesson" data-id="${l.id}">حذف</button>
+        </div>
+      </div>`;
+    })
+    .join('');
+}
+
+function addLesson() {
+  const title = promptInput('عنوان الدرس');
+  if (!title) return;
+  const description = promptInput('وصف الدرس (اختياري)') || '';
+  const price = promptInput('السعر (اتركه 0 للمجاني)', '0');
+  const youtubeId = promptInput('معرف YouTube (اختياري)') || '';
+  const mp4Url = promptInput('رابط MP4 (اختياري)') || '';
+
+  const lesson = app.repo.createLesson({
+    title,
+    description,
+    price: Number(price) || 0,
+    media: { youtubeId, mp4Url },
+  });
+
+  showToast('تم إنشاء الدرس بنجاح');
+  refreshLessonsList();
+  refreshAttendanceSelect();
+  refreshDashboard();
+}
+
+function editLesson(lesson) {
+  const title = promptInput('العنوان', lesson.title);
+  if (title === undefined) return;
+  const description = promptInput('الوصف', lesson.description) ?? lesson.description;
+  const price = promptInput('السعر', String(lesson.price)) ?? String(lesson.price);
+  const youtubeId = promptInput('YouTube ID', lesson.media?.youtubeId || '') ?? '';
+  const mp4Url = promptInput('MP4 URL', lesson.media?.mp4Url || '') ?? '';
+  const status = window.prompt('الحالة (available/unavailable)', lesson.status) || lesson.status;
+
+  app.repo.updateLesson(lesson.id, {
+    title,
+    description,
+    price: Number(price) || 0,
+    media: { youtubeId, mp4Url },
+    status,
+  });
+
+  showToast('تم تحديث الدرس');
+  refreshLessonsList();
+  refreshAttendanceSelect();
+}
+
+function deleteLesson(id) {
+  const lesson = app.repo.getLesson(id);
+  if (!lesson) return;
+  if (confirmAction(`هل تريد حذف الدرس "${lesson.title}"؟ سيتم حذف الحضور والمشتريات المرتبطة به.`)) {
+    app.repo.deleteLesson(id);
+    showToast('تم حذف الدرس');
+    refreshLessonsList();
+    refreshAttendanceSelect();
+    if (selectedAttendanceLesson === id) {
+      selectedAttendanceLesson = null;
+      refreshAttendanceTable();
+    }
+    refreshDashboard();
+  }
+}
+
+// ─── Attendance ───────────────────────────────────────────────────────────
+
+function refreshAttendanceSelect() {
+  const select = document.getElementById('attendance-lesson-select');
+  if (!select) return;
+  const lessons = app.repo.listLessons();
+  const currentVal = select.value;
+  select.innerHTML = '<option value="">اختر درساً...</option>' + lessons.map((l) => `<option value="${l.id}">${l.title}</option>`).join('');
+  if (currentVal && lessons.find((l) => l.id === currentVal)) {
+    select.value = currentVal;
+  }
+}
+
+function refreshAttendanceTable() {
+  const container = document.getElementById('attendance-content');
+  if (!selectedAttendanceLesson) {
+    container.innerHTML = '<div class="empty-message">لم يتم اختيار درس بعد</div>';
+    return;
+  }
+
+  const rows = app.attendance.getLessonAttendance(selectedAttendanceLesson);
+  if (!rows.length) {
+    container.innerHTML = '<div class="empty-message">لا يوجد طلاب مسجلون</div>';
+    return;
+  }
+
+  container.innerHTML = `
+    <div class="table-header">
+      <div>الطالب</div>
+      <div>الحالة</div>
+      <div>تاريخ التحديث</div>
+      <div>الإجراء</div>
+    </div>
+    <div class="table-body">
+      ${rows
+        .map((r) => `
+          <div class="student-row">
+            <div class="student-name">${r.student.name}</div>
+            <div>
+              <span class="status-badge ${r.status === 'present' ? 'present' : r.status === 'absent' ? 'absent' : 'unknown'}">
+                ${r.status === 'present' ? 'حاضر' : r.status === 'absent' ? 'غائب' : 'غير محدد'}
+              </span>
+            </div>
+            <div>${r.updatedAt ? formatDateTime(r.updatedAt) : '—'}</div>
+            <div class="student-actions">
+              <button class="action-btn" data-action="mark-present" data-id="${r.student.id}">حاضر</button>
+              <button class="action-btn" data-action="mark-absent" data-id="${r.student.id}">غائب</button>
+            </div>
+          </div>
+        `)
+        .join('')}
+    </div>
+  `;
+}
+
+function handleAttendanceMark(action, studentId) {
+  const status = action === 'mark-present' ? 'present' : 'absent';
+  app.attendance.markAttendance(studentId, selectedAttendanceLesson, status);
+  showToast(status === 'present' ? 'تم تسجيل حضور الطالب' : 'تم تسجيل غياب الطالب');
+  refreshAttendanceTable();
+  refreshDashboard();
+}
+
+// ─── Recharge Codes ───────────────────────────────────────────────────────
+
+function refreshRechargeTable() {
+  const container = document.getElementById('recharge-table');
+  const codes = app.recharge.listCodes().slice().sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+
+  if (!codes.length) {
+    container.innerHTML = '<div class="empty-message">لا توجد أكواد شحن</div>';
+    return;
+  }
+
+  container.innerHTML = codes
+    .map((c) => {
+      const student = c.usedBy ? app.repo.getStudent(c.usedBy) : null;
+      return `<div class="student-row">
+        <div class="student-code">${c.code}</div>
+        <div>${c.amount} ج.م</div>
+        <div>
+          <span class="status-badge ${c.status === 'used' ? 'used' : 'unused'}">${c.status === 'used' ? 'تم الاستخدام' : 'غير مستخدم'}</span>
+        </div>
+        <div>${student?.name || '—'}</div>
+        <div>${formatDate(c.createdAt)}</div>
+      </div>`;
+    })
+    .join('');
+}
+
+function generateRechargeCodes() {
+  const amount = Number(document.getElementById('recharge-amount').value);
+  const count = Number(document.getElementById('recharge-count').value);
+  if (!amount || amount <= 0) {
+    showToast('المبلغ يجب أن يكون أكبر من صفر', 'error');
+    return;
+  }
+  if (!count || count < 1) {
+    showToast('عدد الأكواد غير صالح', 'error');
+    return;
+  }
+
+  try {
+    const codes = app.recharge.generateCodes({ amount, count });
+    showToast(`تم توليد ${codes.length} كود شحن بنجاح`);
+    refreshRechargeTable();
+    refreshDashboard();
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+// ─── Transactions ─────────────────────────────────────────────────────────
+
+function refreshTransactionsTable() {
+  const container = document.getElementById('transactions-table');
+  const search = (document.getElementById('transaction-search')?.value || '').toLowerCase();
+  let transactions = app.repo
+    .listTransactions()
+    .filter((t) => {
+      const student = app.repo.getStudent(t.studentId);
+      return t.id.toLowerCase().includes(search) || (student && student.name.toLowerCase().includes(search)) || String(t.amount).includes(search);
+    })
+    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+
+  if (!transactions.length) {
+    container.innerHTML = '<div class="empty-message">لا توجد معاملات</div>';
+    return;
+  }
+
+  container.innerHTML = transactions
+    .map((t) => {
+      const student = app.repo.getStudent(t.studentId);
+      return `<div class="student-row">
+        <div>${t.type === 'recharge' ? 'شحن' : 'شراء'}</div>
+        <div>${t.amount} ج.م</div>
+        <div>${student?.name || '—'}</div>
+        <div>${t.balanceAfter !== null ? t.balanceAfter + ' ج.م' : '—'}</div>
+        <div>${formatDateTime(t.createdAt)}</div>
+      </div>`;
+    })
+    .join('');
+}
+
+// ─── Resources ────────────────────────────────────────────────────────────
+
+function refreshResourcesList() {
+  const container = document.getElementById('resources-list');
+  const resources = app.repo.listResources();
+
+  if (!resources.length) {
+    container.innerHTML = '<div class="empty-message">لا توجد مصادر تعليمية</div>';
+    return;
+  }
+
+  container.innerHTML = resources
+    .map((r) => {
+      const lesson = app.repo.getLesson(r.lessonId);
+      return `<div class="lesson-item glass">
+        <div class="lesson-item-info">
+          <h4>${r.title}</h4>
+          <p>مرتبط بـ: ${lesson?.title || 'غير محدد'}</p>
+          <div class="lesson-meta">
+            <span>${r.type}</span>
+            <a href="${r.url}" target="_blank" class="resource-link">فتح الرابط</a>
+          </div>
+        </div>
+        <div class="lesson-actions">
+          <button class="action-btn danger" data-action="delete-resource" data-id="${r.id}">حذف</button>
+        </div>
+      </div>`;
+    })
+    .join('');
+}
+
+function addResource() {
+  const title = promptInput('عنوان المصدر');
+  if (!title) return;
+  const url = promptInput('رابط المصدر (PDF, MP4, etc.)');
+  if (!url) return;
+  const type = window.prompt('النوع (pdf, file, image)', 'pdf') || 'file';
+  const lessons = app.repo.listLessons();
+  let lessonId = '';
+  if (lessons.length) {
+    lessonId = window.prompt('اختر درساً من الأرقام التالية: ' + lessons.map((l) => `${l.id} - ${l.title}`).join('\n'));
+    lessonId = lessons.find((l) => String(l.id) === lessonId)?.id || '';
+  }
+
+  app.repo.createResource({ title, url, type, lessonId });
+  showToast('تم إضافة المصدر');
+  refreshResourcesList();
+}
+
+// ─── Announcements ────────────────────────────────────────────────────────
+
+function refreshAnnouncementsList() {
+  const container = document.getElementById('announcements-list');
+  const announcements = app.repo.listAnnouncements().sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+
+  if (!announcements.length) {
+    container.innerHTML = '<div class="empty-message">لا توجد إعلانات</div>';
+    return;
+  }
+
+  container.innerHTML = announcements
+    .map((a) => `<div class="lesson-item glass">
+      <div class="lesson-item-info">
+        <h4>${a.title} ${a.published ? '' : '<span class="status-badge unpublished">(غير منشور)</span>'}</h4>
+        <p>${a.body}</p>
+        <div class="lesson-meta">
+          <span>الجمهور: ${a.audience === 'all' ? 'كل الطلاب' : 'مجموعة محددة'}</span>
+          <span>${formatDate(a.createdAt)}</span>
+        </div>
+      </div>
+      <div class="lesson-actions">
+        <button class="action-btn" data-action="toggle-announcement" data-id="${a.id}">${a.published ? 'إلغاء نشر' : 'نشر'}</button>
+        <button class="action-btn danger" data-action="delete-announcement" data-id="${a.id}">حذف</button>
+      </div>
+    </div>`)
+    .join('');
+}
+
+function addAnnouncement() {
+  const title = promptInput('عنوان الإعلان');
+  if (!title) return;
+  const body = promptInput('نص الإعلان');
+  if (!body) return;
+  const published = window.confirm('هل تريد نشر الإعلان فوراً؟');
+  app.repo.createAnnouncement({ title, body, published });
+  showToast('تم إنشاء الإعلان');
+  refreshAnnouncementsList();
+  refreshDashboard();
+}
+
+function toggleAnnouncement(id) {
+  const a = app.repo.getAnnouncement(id);
+  if (!a) return;
+  app.repo.updateAnnouncement(id, { published: !a.published });
+  refreshAnnouncementsList();
+}
+
+function deleteAnnouncement(id) {
+  if (confirmAction('هل تريد حذف هذا الإعلان؟')) {
+    app.repo.deleteAnnouncement(id);
+    refreshAnnouncementsList();
+  }
+}
+
+// ─── Exams ────────────────────────────────────────────────────────────────
+
+function refreshExamsList() {
+  const container = document.getElementById('exams-list');
+  const exams = app.repo.listExams().sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+
+  if (!exams.length) {
+    container.innerHTML = '<div class="empty-message">لا توجد امتحانات</div>';
+    return;
+  }
+
+  container.innerHTML = exams
+    .map((e) => `<div class="lesson-item glass">
+      <div class="lesson-item-info">
+        <h4>${e.title}</h4>
+        <p>${e.description}</p>
+        <div class="lesson-meta">
+          <span>عدد الأسئلة: ${e.questions.length}</span>
+          <span>عدد المحاولات: ${e.submissions.length}</span>
+        </div>
+      </div>
+      <div class="lesson-actions">
+        <button class="action-btn danger" data-action="delete-exam" data-id="${e.id}">حذف</button>
+      </div>
+    </div>`)
+    .join('');
+}
+
+function addExam() {
+  const title = promptInput('عنوان الامتحان');
+  if (!title) return;
+  const description = promptInput('وصف (اختياري)') || '';
+
+  const questionsJson = promptInput(
+    'أسئلة الامتحان بصيغة JSON: [{"text":"...","options":["a","b"],"correctIndex":0}]'
+  );
+  if (!questionsJson) {
+    showToast('يجب إدخال أسئلة الامتحان', 'error');
+    return;
+  }
+
+  try {
+    const questions = JSON.parse(questionsJson);
+    if (!Array.isArray(questions)) throw new Error('must be array');
+    app.repo.createExam({ title, description, questions, status: 'published' });
+    showToast('تم إنشاء الامتحان');
+    refreshExamsList();
+  } catch (err) {
+    showToast('صيغة الأسئلة غير صحيحة', 'error');
+  }
+}
+
+function deleteExam(id) {
+  if (confirmAction('هل تريد حذف هذا الامتحان؟')) {
+    app.repo.deleteExam(id);
+    refreshExamsList();
+  }
+}
+
+// ─── Settings ─────────────────────────────────────────────────────────────
+
+function loadSettings() {
+  const settings = app.repo.getSettings();
+  document.getElementById('setting-teacher-name').value = settings.platform?.teacher?.name || '';
+  document.getElementById('setting-teacher-title').value = settings.platform?.teacher?.title || '';
+  document.getElementById('setting-email').value = settings.platform?.contact?.email || '';
+  document.getElementById('setting-phone').value = settings.platform?.contact?.phone || '';
+}
+
+function saveSettings() {
+  const settings = app.repo.getSettings();
+  app.repo.saveSettings({
+    ...settings,
+    platform: {
+      ...settings.platform,
+      teacher: {
+        name: document.getElementById('setting-teacher-name').value,
+        title: document.getElementById('setting-teacher-title').value,
+      },
+      contact: {
+        email: document.getElementById('setting-email').value,
+        phone: document.getElementById('setting-phone').value,
+      },
+    },
+  });
+  showToast('تم حفظ الإعدادات');
+}
+
+// ─── Event Binding ────────────────────────────────────────────────────────
+
+document.addEventListener('DOMContentLoaded', () => {
+  refreshDashboard();
+  refreshStudentsTable();
+  refreshLessonsList();
+  refreshAttendanceSelect();
+  refreshAttendanceTable();
+  refreshRechargeTable();
+  refreshTransactionsTable();
+  refreshResourcesList();
+  refreshAnnouncementsList();
+  refreshExamsList();
+  loadSettings();
+
+  // Dashboard
+  document.getElementById('add-student-btn').addEventListener('click', addStudent);
+  document.getElementById('student-search').addEventListener('input', refreshStudentsTable);
+  document.getElementById('students-table').addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    handleStudentAction(btn.dataset.action, btn.dataset.id);
+  });
+
+  // Lessons
+  document.getElementById('add-lesson-btn').addEventListener('click', addLesson);
+  document.getElementById('lesson-search').addEventListener('input', refreshLessonsList);
+  document.getElementById('lessons-list').addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    if (btn.dataset.action === 'edit-lesson') editLesson(app.repo.getLesson(btn.dataset.id));
+    if (btn.dataset.action === 'delete-lesson') deleteLesson(btn.dataset.id);
+  });
+
+  // Attendance
+  document.getElementById('attendance-lesson-select').addEventListener('change', (e) => {
+    selectedAttendanceLesson = e.target.value || null;
+    refreshAttendanceTable();
+  });
+  document.getElementById('attendance-content').addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (!btn || !selectedAttendanceLesson) return;
+    handleAttendanceMark(btn.dataset.action, btn.dataset.id);
+  });
+
+  // Recharge
+  document.getElementById('generate-recharge-btn').addEventListener('click', generateRechargeCodes);
+
+  // Transactions
+  document.getElementById('transaction-search').addEventListener('input', refreshTransactionsTable);
+
+  // Resources
+  document.getElementById('add-resource-btn').addEventListener('click', addResource);
+  document.getElementById('resources-list').addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    if (btn.dataset.action === 'delete-resource' && confirmAction('حذف هذا المصدر؟')) {
+      app.repo.deleteResource(btn.dataset.id);
+      refreshResourcesList();
+    }
+  });
+
+  // Announcements
+  document.getElementById('add-announcement-btn').addEventListener('click', addAnnouncement);
+  document.getElementById('announcements-list').addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    if (btn.dataset.action === 'toggle-announcement') toggleAnnouncement(btn.dataset.id);
+    if (btn.dataset.action === 'delete-announcement') deleteAnnouncement(btn.dataset.id);
+  });
+
+  // Exams
+  document.getElementById('add-exam-btn').addEventListener('click', addExam);
+  document.getElementById('exams-list').addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    if (btn.dataset.action === 'delete-exam') deleteExam(btn.dataset.id);
+  });
+
+  // Settings
+  document.getElementById('save-settings-btn').addEventListener('click', saveSettings);
+
+  // Global demo reset
+  window.resetDemoData = () => {
+    if (confirmAction('سيتم حذف جميع بيانات العرض من هذا المتصفح. هل أنت متأكد؟')) {
+      localStorage.removeItem('dr-ziad-demo-data-v1');
+      location.reload();
+    }
+  };
+});

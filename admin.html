@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>لوحة التحكم - د. زياد محمود</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="src/admin/style.css">
+  <script type="module" src="src/admin/index.js"></script>
+</head>
+<body>
+  <nav class="admin-nav">
+    <div class="logo">لوحة التحكم | <span>د. زياد</span></div>
+    <ul class="nav-links">
+      <li><a href="#dashboard">الرئيسية</a></li>
+      <li><a href="#students">الطلاب</a></li>
+      <li><a href="#lessons">الدروس</a></li>
+      <li><a href="#attendance">الحضور</a></li>
+      <li><a href="#recharge">شحن الرصيد</a></li>
+      <li><a href="#transactions">المعاملات</a></li>
+      <li><a href="#resources">المصادر</a></li>
+      <li><a href="#announcements">الإعلانات</a></li>
+      <li><a href="#exams">الامتحانات</a></li>
+      <li><a href="#settings">الإعدادات</a></li>
+    </ul>
+  </nav>
+
+  <main id="admin-app">
+    <!-- Dashboard Section -->
+    <section id="dashboard" class="dashboard">
+      <div class="section-inner">
+        <h2 class="section-title">لوحة التحكم الرئيسية</h2>
+        <div class="stats-grid">
+          <div class="stat-card glass">
+            <div class="stat-icon">👨‍🎓</div>
+            <div class="stat-value" id="stat-students">0</div>
+            <div class="stat-label">إجمالي الطلاب</div>
+          </div>
+          <div class="stat-card glass">
+            <div class="stat-icon">🎓</div>
+            <div class="stat-value" id="stat-lessons">0</div>
+            <div class="stat-label">الدروس المتاحة</div>
+          </div>
+          <div class="stat-card glass">
+            <div class="stat-icon">💳</div>
+            <div class="stat-value" id="stat-transactions">0</div>
+            <div class="stat-label">معاملات الرصيد</div>
+          </div>
+          <div class="stat-card glass">
+            <div class="stat-icon">✅</div>
+            <div class="stat-value" id="stat-attendance">0</div>
+            <div class="stat-label">سجلات الحضور</div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="recent-activity">
+            <h3>المعاملات الأخيرة</h3>
+            <div class="activity-list" id="recent-transactions">
+              <div class="activity-item">لا توجد معاملات بعد</div>
+            </div>
+          </div>
+          <div class="recent-activity">
+            <h3>آخر الإعلانات</h3>
+            <div class="activity-list" id="recent-announcements">
+              <div class="activity-item">لا توجد إعلانات منشورة</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Students Section -->
+    <section id="students" class="students">
+      <div class="section-inner">
+        <h2 class="section-title">إدارة الطلاب</h2>
+        <div class="controls">
+          <input type="text" placeholder="بحث عن طالب..." class="search-input" id="student-search">
+          <button class="btn btn-primary" id="add-student-btn">إضافة طالب جديد</button>
+        </div>
+        <div class="student-table">
+          <div class="table-header">
+            <div>الاسم</div>
+            <div>الكود</div>
+            <div>الحالة</div>
+            <div>الرصيد</div>
+            <div>الإجراءات</div>
+          </div>
+          <div class="table-body" id="students-table">
+            <div class="empty-message">لا يوجد طلاب مسجلون بعد</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Lessons Section -->
+    <section id="lessons" class="lessons-section">
+      <div class="section-inner">
+        <h2 class="section-title">إدارة الدروس</h2>
+        <div class="controls">
+          <input type="text" placeholder="بحث عن درس..." class="search-input" id="lesson-search">
+          <button class="btn btn-primary" id="add-lesson-btn">إضافة درس جديد</button>
+        </div>
+        <div class="lessons-list" id="lessons-list">
+          <div class="empty-message">لا توجد دروس حالياً</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Attendance Section -->
+    <section id="attendance" class="attendance-section">
+      <div class="section-inner">
+        <h2 class="section-title">إدارة الحضور</h2>
+        <div class="controls">
+          <select id="attendance-lesson-select" class="search-input">
+            <option value="">اختر درساً...</option>
+          </select>
+        </div>
+        <div id="attendance-content" class="student-table">
+          <div class="empty-message">لم يتم اختيار درس بعد</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Recharge Codes Section -->
+    <section id="recharge" class="recharge-section">
+      <div class="section-inner">
+        <h2 class="section-title">أكواد الشحن</h2>
+        <div class="recharge-generator glass">
+          <h3>توليد أكواد شحن جديدة</h3>
+          <div class="generator-controls">
+            <label>
+              <span>المبلغ (ج.م)</span>
+              <input type="number" id="recharge-amount" value="100" min="1">
+            </label>
+            <label>
+              <span>عدد الأكواد</span>
+              <input type="number" id="recharge-count" value="1" min="1" max="20">
+            </label>
+            <button class="btn btn-primary" id="generate-recharge-btn">توليد الأكواد</button>
+          </div>
+        </div>
+
+        <div class="recharge-history">
+          <h3>سجل الأكواد</h3>
+          <div class="student-table">
+            <div class="table-header">
+              <div>الكود</div>
+              <div>المبلغ</div>
+              <div>الحالة</div>
+              <div>تم الاستخدام</div>
+              <div>التاريخ</div>
+            </div>
+            <div class="table-body" id="recharge-table">
+              <div class="empty-message">لا توجد أكواد شحن</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Transactions Section -->
+    <section id="transactions" class="transactions-section">
+      <div class="section-inner">
+        <h2 class="section-title">سجل المعاملات</h2>
+        <div class="controls">
+          <input type="text" placeholder="بحث برقم المعاملة أو الطالب..." class="search-input" id="transaction-search">
+        </div>
+        <div class="student-table">
+          <div class="table-header">
+            <div>النوع</div>
+            <div>المبلغ</div>
+            <div>الطالب</div>
+            <div>الرصيد بعد العملية</div>
+            <div>التاريخ</div>
+          </div>
+          <div class="table-body" id="transactions-table">
+            <div class="empty-message">لا توجد معاملات</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Resources Section -->
+    <section id="resources" class="resources-section">
+      <div class="section-inner">
+        <h2 class="section-title">إدارة المصادر التعليمية</h2>
+        <div class="controls">
+          <button class="btn btn-primary" id="add-resource-btn">إضافة مصدر</button>
+        </div>
+        <div id="resources-list" class="lessons-list">
+          <div class="empty-message">لا توجد مصادر تعليمية</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Announcements Section -->
+    <section id="announcements" class="announcements-section">
+      <div class="section-inner">
+        <h2 class="section-title">الإعلانات</h2>
+        <div class="controls">
+          <button class="btn btn-primary" id="add-announcement-btn">إنشاء إعلان</button>
+        </div>
+        <div id="announcements-list" class="lessons-list">
+          <div class="empty-message">لا توجد إعلانات</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Exams Section -->
+    <section id="exams" class="exams-section">
+      <div class="section-inner">
+        <h2 class="section-title">الامتحانات</h2>
+        <div class="controls">
+          <button class="btn btn-primary" id="add-exam-btn">إنشاء امتحان</button>
+        </div>
+        <div id="exams-list" class="lessons-list">
+          <div class="empty-message">لا توجد امتحانات</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Settings Section -->
+    <section id="settings" class="settings-section">
+      <div class="section-inner">
+        <h2 class="section-title">الإعدادات</h2>
+        <div class="glass settings-card">
+          <h3>بيانات المعلم</h3>
+          <div class="form-row">
+            <label><span>الاسم</span><input type="text" id="setting-teacher-name" placeholder="د. زياد محمود"></label>
+            <label><span>العنوان</span><input type="text" id="setting-teacher-title" placeholder="محاضر الأحياء"></label>
+          </div>
+          <h3>معلومات التواصل</h3>
+          <div class="form-row">
+            <label><span>البريد الإلكتروني</span><input type="email" id="setting-email"></label>
+            <label><span>رقم الهاتف</span><input type="tel" id="setting-phone"></label>
+          </div>
+          <button class="btn btn-primary" id="save-settings-btn">حفظ الإعدادات</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // Global demo reset helper
+    window.resetDemoData = () => {
+      if (confirm('سيتم حذف جميع بيانات العرض من هذا المتصفح. هل أنت متأكد؟')) {
+        localStorage.removeItem('dr-ziad-demo-data-v1');
+        location.reload();
+      }
+    };
+  </script>
+</body>
+</html>

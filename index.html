@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>د. زياد محمود | منصة الأحياء التعليمية الرقمية</title>
+    <meta name="description" content="منصة تعليمية متكاملة في علم الأحياء برؤية سينمائية وتجربة تفاعلية تحت إشراف د. زياد محمود" />
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  </head>
+  <body>
+    <!-- 3D Canvas Background -->
+    <div id="three-container" aria-hidden="true"></div>
+
+    <main id="app">
+      <!-- Navbar -->
+      <nav class="glass-nav" aria-label="التنقل الرئيسي">
+        <a href="#hero" class="nav-brand">
+          <span class="brand-title">د. زياد محمود</span>
+          <span class="brand-sub">BIOLOGY PLATFORM</span>
+        </a>
+        <ul class="nav-links">
+          <li><a href="#features">المميزات</a></li>
+          <li><a href="#courses">المسارات</a></li>
+          <li><a href="#about">عن الدكتور</a></li>
+        </ul>
+        <a href="#courses" class="btn btn-primary nav-cta">التحق بالمنصة</a>
+      </nav>
+
+      <!-- Hero Section -->
+      <section class="hero" id="hero">
+        <div class="hero-particles" aria-hidden="true"></div>
+
+        <div class="section-inner">
+          <div class="hero-content">
+            <div class="hero-badge hero-enter">
+              منصة التميز في الأحياء الطبية
+            </div>
+
+            <h1 class="hero-title hero-enter">
+              إتقان الأحياء من <span class="highlight">الفهم الخلوي</span> حتى التميز الأكاديمي
+            </h1>
+
+            <p class="hero-desc hero-enter">
+              منصة تعليمية في علم الأحياء لطلاب المرحلة الثانوية والدراسات الطبية. دروس ومحتوى مصمم لربط التركيب بالوظيفة وتبسيط المفاهيم المعقدة.
+            </p>
+
+            <div class="hero-actions hero-enter">
+              <a href="#courses" class="btn btn-primary">تصفح المحاضرات</a>
+              <a href="#about" class="btn btn-ghost">تعرف على د. زياد</a>
+            </div>
+          </div>
+
+          <div class="hero-media">
+            <div class="hero-portrait-glow" aria-hidden="true"></div>
+            <div class="hero-portrait-shadow" aria-hidden="true"></div>
+
+            <img
+              src="/assets/doctor/dr-ziad-formal-cutout.png"
+              alt="دكتور زياد محمود - محاضر مادة الأحياء"
+              class="hero-portrait"
+              fetchpriority="high"
+              decoding="async"
+            />
+
+          </div>
+        </div>
+      </section>
+
+      <!-- Bento Grid Features Section -->
+      <section class="features" id="features">
+        <div class="section-inner">
+          <div class="section-header">
+            <h2 class="section-title reveal">منهجية علمية فريدة</h2>
+            <p class="section-sub reveal">صُممت الرؤية التعليمية للمنصة لتلبي التحديات الأكاديمية بطرق تفاعلية غير تقليدية.</p>
+          </div>
+
+          <div class="bento-grid">
+            <article class="bento-card bento-wide glass reveal">
+              <div class="bento-icon">
+                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="var(--cyan-bio)" stroke-width="2">
+                  <circle cx="12" cy="12" r="10"/>
+                  <path d="M12 2a7 7 0 1 0 10 10"/>
+                  <path d="M12 12L2 12"/>
+                </svg>
+              </div>
+              <div class="bento-content">
+                <h3>شرح معمق بالرسومات ثلاثية الأبعاد</h3>
+                <p>نكسر حواجز الحفظ المجرد عبر تحويل آليات الخلية والـ DNA إلى نماذج مرئية تفاعلية ترسخ الفهم في الذاكرة طويلة المدى.</p>
+              </div>
+            </article>
+
+            <article class="bento-card glass reveal">
+              <div class="bento-icon">
+                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="var(--purple-bio)" stroke-width="2">
+                  <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>
+                </svg>
+              </div>
+              <div class="bento-content">
+                <h3>تطبيقات عمليّة وامتحانات شاملة</h3>
+                <p>أسئلة تغطي كافة مستويات التفكير (تذكر، تحليل، تركيب) مع حلول مصورة وشرح أفكار الإجابات النموذجية.</p>
+              </div>
+            </article>
+
+            <article class="bento-card glass reveal">
+              <div class="bento-icon">
+                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="var(--emerald-bio)" stroke-width="2">
+                  <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
+                </svg>
+              </div>
+              <div class="bento-content">
+                <h3>متابعة وتقييم دوري مستمر</h3>
+                <p>تقارير قياس الأداء الفردية تساعد الطالب على تحديد نقاط القوة ومعالجة الثغرات أولاً بأول.</p>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- Lessons Section -->
+      <section class="lessons" id="courses">
+        <div class="section-inner">
+          <div class="section-header">
+            <h2 class="section-title reveal">المحاضرات</h2>
+            <p class="section-sub reveal">المحاضرات المنشورة على المنصة، تُضاف بشكل دوري من قبل الدكتور.</p>
+          </div>
+
+          <div class="lessons-grid" id="lessons-grid" aria-live="polite">
+            <!-- Lessons rendered dynamically from backend/API; placeholder shown while none available -->
+            <div class="lesson-empty-state glass reveal">
+              <div class="empty-state-icon">
+                <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="var(--text-low)" stroke-width="1.5" aria-hidden="true">
+                  <rect x="3" y="5" width="18" height="14" rx="2"/>
+                  <path d="M7 9h10M7 13h6"/>
+                </svg>
+              </div>
+              <h3>لا توجد محاضرات منشورة بعد</h3>
+              <p>تتابع المنصة إضافة محاضرات جديدة قريباً. يمكن للطالب الدخول إلى بوابته الشخصية لاستعراض المحاضرات المتاحة له.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Doctor Bio Section -->
+      <section class="doctor-bio" id="about">
+        <div class="section-inner">
+          <div class="bio-avatar-wrapper reveal">
+            <div class="bio-avatar-glow"></div>
+            <img
+              src="/assets/doctor/dr-ziad-casual.jpg"
+              alt="دكتور زياد محمود"
+              class="bio-avatar-img"
+              loading="lazy"
+            />
+          </div>
+
+          <div class="bio-content reveal">
+            <span class="bio-tag">عن محاضر المسار</span>
+            <h2>د. زياد محمود</h2>
+            <p>
+              طبيب ومحاضر مادة الأحياء. يعتمد في أسلوبه على ربط الجانب النظري بالجانب الطبي والتطبيقي.
+            </p>
+            <p>
+              رسالتنا هي تحويل مادة الأحياء من حفظ جاف ومجهد إلى شغف واكتشاف علمي ممتع.
+            </p>
+
+          </div>
+        </div>
+      </section>
+
+      <!-- Footer -->
+      <footer class="footer">
+        <div class="footer-content">
+          <div class="footer-brand">
+            <span class="brand-title">د. زياد محمود</span>
+            <span class="brand-sub">PLATFORM</span>
+          </div>
+          <p class="footer-rights">جميع الحقوق محفوظة © 2026 — منصة الأحياء التعليمية</p>
+        </div>
+      </footer>
+    </main>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

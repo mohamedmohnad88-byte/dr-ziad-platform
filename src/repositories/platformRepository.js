@@ -1,0 +1,479 @@
+import { MemoryDataStore } from '../core/dataStore.js';
+import {
+  generateId,
+  generateStudentCode,
+  generatePin,
+  generateRechargeCode,
+} from '../core/ids.js';
+
+export class PlatformRepository {
+  constructor(dataStore = null) {
+    this.store = dataStore || new MemoryDataStore();
+  }
+
+  getAll(type) {
+    return this.store.get()[type] || [];
+  }
+
+  getById(type, id) {
+    return this.getAll(type).find((item) => String(item.id) === String(id)) || null;
+  }
+
+  create(type, payload, { idPrefix, idField } = {}) {
+    return this.store.update((data) => {
+      const id = idField ? payload[idField] : generateId(idPrefix || type);
+      const record = { ...payload, [idField || 'id']: id };
+      data[type].push(record);
+      if (idField && data.counters[idPrefix || type] !== undefined) {
+        data.counters[idPrefix || type] += 1;
+      }
+    });
+    return this.getById(type, id);
+  }
+
+  update(type, id, updates) {
+    this.store.update((data) => {
+      const item = data[type].find((i) => String(i.id) === String(id));
+      if (item) {
+        Object.assign(item, updates, { id: item.id });
+      }
+    });
+    return this.getById(type, id);
+  }
+
+  remove(type, id) {
+    this.store.update((data) => {
+      data[type] = data[type].filter((i) => String(i.id) !== String(id));
+    });
+  }
+
+  // ─── Students ─────────────────────────────────────────────
+
+  listStudents() {
+    return this.getAll('students');
+  }
+
+  getStudent(id) {
+    return this.getById('students', id);
+  }
+
+  findStudentByCode(code) {
+    const normalized = String(code || '').trim().toUpperCase();
+    return this.listStudents().find((s) => String(s.code).toUpperCase() === normalized) || null;
+  }
+
+  createStudent({ name, pin, phone, notes, status = 'active' } = {}) {
+    const code = generateStudentCode();
+    const created = {
+      id: generateId('student'),
+      code,
+      name: name?.trim() || 'طالب جديد',
+      pin: pin || generatePin(),
+      phone: phone || '',
+      notes: notes || '',
+      status,
+      joined: new Date().toISOString().split('T')[0],
+    };
+    this.store.update((data) => {
+      data.students.push(created);
+      data.wallets[created.id] = { balance: 0, updatedAt: created.joined };
+    });
+    return created;
+  }
+
+  updateStudent(id, updates) {
+    const student = this.getById('students', id);
+    if (!student) return null;
+    const safeUpdates = { ...updates };
+    if (safeUpdates.code === undefined) safeUpdates.code = student.code;
+    if (safeUpdates.pin === undefined) safeUpdates.pin = student.pin;
+    const updated = this.update('students', id, safeUpdates);
+    return updated;
+  }
+
+  deleteStudent(id) {
+    const existed = this.getById('students', id);
+    this.remove('students', id);
+    this.store.update((data) => {
+      delete data.wallets[id];
+      data.purchases = data.purchases.filter((p) => String(p.studentId) !== String(id));
+      data.transactions = data.transactions.filter((t) => String(t.studentId) !== String(id));
+      data.attendance = data.attendance.filter((a) => String(a.studentId) !== String(id));
+    });
+    return existed;
+  }
+
+  // ─── Wallets ──────────────────────────────────────────────
+
+  getWallet(studentId) {
+    const wallet = this.store.get().wallets[studentId] || { balance: 0 };
+    return { studentId, balance: Number(wallet.balance) || 0, updatedAt: wallet.updatedAt };
+  }
+
+  setWalletBalance(studentId, balance) {
+    this.store.update((data) => {
+      data.wallets[studentId] = {
+        balance: Number(balance) || 0,
+        updatedAt: new Date().toISOString(),
+      };
+    });
+    return this.getWallet(studentId);
+  }
+
+  // ─── Lessons ─────────────────────────────────────────────
+
+  listLessons() {
+    return this.getAll('lessons');
+  }
+
+  getLesson(id) {
+    return this.getById('lessons', id);
+  }
+
+  createLesson(payload) {
+    const lesson = {
+      id: generateId('lesson'),
+      title: payload.title || 'درس جديد',
+      description: payload.description || '',
+      price: Number(payload.price) || 0,
+      media: payload.media || { youtubeId: '', mp4Url: '' },
+      status: payload.status || 'available',
+      publishedAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    this.store.update((data) => {
+      data.lessons.push(lesson);
+    });
+    return lesson;
+  }
+
+  updateLesson(id, updates) {
+    const lesson = this.update('lessons', id, { ...updates, updatedAt: new Date().toISOString() });
+    return lesson;
+  }
+
+  deleteLesson(id) {
+    const existed = this.getById('lessons', id);
+    this.remove('lessons', id);
+    this.store.update((data) => {
+      data.attendance = data.attendance.filter((a) => String(a.lessonId) !== String(id));
+      data.purchases = data.purchases.filter((p) => String(p.lessonId) !== String(id));
+      data.resources = data.resources.filter((r) => String(r.lessonId) !== String(id));
+    });
+    return existed;
+  }
+
+  // ─── Attendance ───────────────────────────────────────────
+
+  listAttendance() {
+    return this.getAll('attendance');
+  }
+
+  getAttendanceForStudent(studentId) {
+    return this.getAll('attendance').filter((a) => String(a.studentId) === String(studentId));
+  }
+
+  getAttendanceForLesson(lessonId) {
+    return this.getAll('attendance').filter((a) => String(a.lessonId) === String(lessonId));
+  }
+
+  getAttendanceRecord(studentId, lessonId) {
+    return this.getAll('attendance').find(
+      (a) => String(a.studentId) === String(studentId) && String(a.lessonId) === String(lessonId)
+    );
+  }
+
+  upsertAttendance(studentId, lessonId, status) {
+    if (!['present', 'absent'].includes(status)) {
+      throw new Error('Invalid attendance status');
+    }
+    const existing = this.getAttendanceRecord(studentId, lessonId);
+    const now = new Date().toISOString();
+    if (existing) {
+      this.store.update((data) => {
+        const rec = data.attendance.find(
+          (a) => String(a.studentId) === String(studentId) && String(a.lessonId) === String(lessonId)
+        );
+        if (rec) {
+          rec.status = status;
+          rec.updatedAt = now;
+        }
+      });
+      return this.getAttendanceRecord(studentId, lessonId);
+    }
+
+    const record = {
+      id: generateId('attendance'),
+      studentId: String(studentId),
+      lessonId: String(lessonId),
+      status,
+      markedAt: now,
+      updatedAt: now,
+    };
+    this.store.update((data) => {
+      data.attendance.push(record);
+    });
+    return record;
+  }
+
+  // ─── Recharge codes ───────────────────────────────────────
+
+  listRechargeCodes() {
+    return this.getAll('rechargeCodes');
+  }
+
+  getRechargeCode(code) {
+    const normalized = String(code || '').trim().toUpperCase();
+    return this.listRechargeCodes().find((c) => String(c.code).toUpperCase() === normalized) || null;
+  }
+
+  createRechargeCodes({ amount, count = 1, expiresAt = null, createdBy = 'admin' }) {
+    const codes = [];
+    this.store.update((data) => {
+      for (let i = 0; i < count; i += 1) {
+        const code = generateRechargeCode();
+        const record = {
+          id: generateId('recharge'),
+          code,
+          amount: Number(amount) || 0,
+          status: 'unused',
+          usedBy: null,
+          usedAt: null,
+          expiresAt,
+          createdBy,
+          createdAt: new Date().toISOString(),
+        };
+        data.rechargeCodes.push(record);
+        codes.push(record);
+      }
+    });
+    return codes;
+  }
+
+  markRechargeCodeUsed(code, studentId) {
+    const normalized = String(code || '').trim().toUpperCase();
+    const now = new Date().toISOString();
+    this.store.update((data) => {
+      const rec = data.rechargeCodes.find((c) => String(c.code).toUpperCase() === normalized);
+      if (rec && rec.status !== 'used') {
+        rec.status = 'used';
+        rec.usedBy = String(studentId);
+        rec.usedAt = now;
+      }
+    });
+    return this.getRechargeCode(normalized);
+  }
+
+  // ─── Transactions ─────────────────────────────────────────
+
+  listTransactions() {
+    return this.getAll('transactions');
+  }
+
+  createTransaction(payload) {
+    const transaction = {
+      id: generateId('tx'),
+      type: payload.type,
+      amount: Number(payload.amount) || 0,
+      studentId: payload.studentId ? String(payload.studentId) : null,
+      lessonId: payload.lessonId ? String(payload.lessonId) : null,
+      code: payload.code || null,
+      balanceAfter: payload.balanceAfter ?? null,
+      reference: payload.reference || null,
+      createdAt: new Date().toISOString(),
+      notes: payload.notes || '',
+    };
+    this.store.update((data) => {
+      data.transactions.push(transaction);
+    });
+    return transaction;
+  }
+
+  // ─── Purchases ────────────────────────────────────────────
+
+  listPurchases() {
+    return this.getAll('purchases');
+  }
+
+  getPurchasesForStudent(studentId) {
+    return this.listPurchases().filter((p) => String(p.studentId) === String(studentId));
+  }
+
+  createPurchase(payload) {
+    const purchase = {
+      id: generateId('purchase'),
+      studentId: String(payload.studentId),
+      lessonId: String(payload.lessonId),
+      price: Number(payload.price) || 0,
+      transactionId: payload.transactionId || null,
+      createdAt: new Date().toISOString(),
+      status: 'completed',
+    };
+    this.store.update((data) => {
+      data.purchases.push(purchase);
+    });
+    return purchase;
+  }
+
+  // ─── Resources ────────────────────────────────────────────
+
+  listResources() {
+    return this.getAll('resources');
+  }
+
+  getResourcesForLesson(lessonId) {
+    return this.listResources().filter((r) => String(r.lessonId) === String(lessonId));
+  }
+
+  createResource(payload) {
+    const resource = {
+      id: generateId('resource'),
+      lessonId: String(payload.lessonId || ''),
+      title: payload.title || 'مادة تعليمية',
+      url: payload.url || '',
+      type: payload.type || 'file',
+      size: payload.size || '',
+      uploadedAt: new Date().toISOString(),
+    };
+    this.store.update((data) => {
+      data.resources.push(resource);
+    });
+    return resource;
+  }
+
+  updateResource(id, updates) {
+    return this.update('resources', id, updates);
+  }
+
+  deleteResource(id) {
+    const existed = this.getById('resources', id);
+    this.remove('resources', id);
+    return existed;
+  }
+
+  // ─── Announcements ────────────────────────────────────────
+
+  listAnnouncements() {
+    return this.getAll('announcements');
+  }
+
+  getAnnouncement(id) {
+    return this.getById('announcements', id);
+  }
+
+  createAnnouncement(payload) {
+    const announcement = {
+      id: generateId('announcement'),
+      title: payload.title || '',
+      body: payload.body || '',
+      audience: payload.audience || 'all',
+      studentIds: payload.studentIds || [],
+      published: Boolean(payload.published),
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    this.store.update((data) => {
+      data.announcements.push(announcement);
+    });
+    return announcement;
+  }
+
+  updateAnnouncement(id, updates) {
+    const updated = this.update('announcements', id, { ...updates, updatedAt: new Date().toISOString() });
+    return updated;
+  }
+
+  deleteAnnouncement(id) {
+    const existed = this.getById('announcements', id);
+    this.remove('announcements', id);
+    return existed;
+  }
+
+  // ─── Exams ────────────────────────────────────────────────
+
+  listExams() {
+    return this.getAll('exams');
+  }
+
+  getExam(id) {
+    return this.getById('exams', id);
+  }
+
+  createExam(payload) {
+    const exam = {
+      id: generateId('exam'),
+      title: payload.title || 'امتحان جديد',
+      description: payload.description || '',
+      questions: payload.questions || [],
+      submissions: [],
+      status: payload.status || 'draft',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    this.store.update((data) => {
+      data.exams.push(exam);
+    });
+    return exam;
+  }
+
+  updateExam(id, updates) {
+    const updated = this.update('exams', id, { ...updates, updatedAt: new Date().toISOString() });
+    return updated;
+  }
+
+  deleteExam(id) {
+    const existed = this.getById('exams', id);
+    this.remove('exams', id);
+    return existed;
+  }
+
+  submitExam({ examId, studentId, answers = [] }) {
+    const exam = this.getExam(examId);
+    if (!exam) return null;
+
+    let score = 0;
+    const total = exam.questions.length || 0;
+    exam.questions.forEach((q, idx) => {
+      const answer = answers[idx];
+      if (Number(answer) === Number(q.correctIndex)) {
+        score += 1;
+      }
+    });
+
+    const submission = {
+      id: generateId('submission'),
+      studentId: String(studentId),
+      answers,
+      score,
+      total,
+      percent: total ? Math.round((score / total) * 100) : 0,
+      submittedAt: new Date().toISOString(),
+    };
+
+    this.store.update((data) => {
+      const rec = data.exams.find((e) => String(e.id) === String(examId));
+      if (rec) {
+        rec.submissions.push(submission);
+      }
+    });
+
+    return { exam, submission };
+  }
+
+  // ─── Settings ─────────────────────────────────────────────
+
+  getSettings() {
+    return this.store.get().settings;
+  }
+
+  saveSettings(settings) {
+    this.store.update((data) => {
+      data.settings = { ...data.settings, ...settings };
+    });
+    return this.getSettings();
+  }
+}
+
+export function createMemoryRepository() {
+  return new PlatformRepository(new MemoryDataStore());
+}
