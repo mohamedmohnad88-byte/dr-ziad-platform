@@ -56,7 +56,7 @@ void main() {
   vec2 d = gl_PointCoord - 0.5;
   float r = length(d) * 2.0;
   if (r > 1.0) discard;
-  float a = pow(1.0 - r, 2.2);
+  float a = pow(1.0 - r, 2.8) * 0.72;
   vec3 col = mix(uColorA, uColorB, vTint);
   gl_FragColor = vec4(col, a * vAlpha);
   #include <tonemapping_fragment>
@@ -178,14 +178,14 @@ export function createFertilisationBurst({ count = 900, quality = 'desktop' } = 
     uniforms: {
       uTime: { value: 0 },
       uPixelRatio: { value: 1 },
-      uScale: { value: 0.48 },
+      uScale: { value: 0.30 },
       uOrigin: { value: new THREE.Vector3() },
       uBurst: { value: 0 },
       uRadial: { value: 1 },
       uDrift: { value: new THREE.Vector3(0, 0, 0) },
       uFade: { value: 1 },
-      uColorA: { value: new THREE.Color(0xffd9b0) },
-      uColorB: { value: new THREE.Color(0x8fe6ff) },
+      uColorA: { value: new THREE.Color(0xffcfa0) },
+      uColorB: { value: new THREE.Color(0xff9a52) },
     },
   })
 

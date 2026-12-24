@@ -125,11 +125,11 @@ void main() {
   // honey: keep the shadow side a deep warm brown, never near-black
   col += vec3(0.100, 0.039, 0.012) * (1.0 - term) * 0.9;
   col += uKeyColor * pow(key, 3.2) * 0.16 * (0.35 + 0.65 * thickness);
-  col += uRimColor * rim * 0.42;
+  col += uRimColor * rim * 0.24;
 
   // wet specular on the vitelline membrane
   vec3 H = normalize(uKeyDir + V);
-  col += uKeyColor * pow(max(dot(N, H), 0.0), 48.0) * 0.22;
+  col += uKeyColor * pow(max(dot(N, H), 0.0), 48.0) * 0.14;
 
   // cortical granules just under the surface
   col += vec3(1.0, 0.72, 0.42) * smoothstep(0.55, 0.98, 1.0 - ndv) * 0.045 * (0.5 + 0.5 * gran);
@@ -140,7 +140,9 @@ void main() {
   col += vec3(1.0, 0.72, 0.45) * uContactGlow * exp(-vAng * 6.0) * 0.55;
 
   // the spark: a tight, hot point at the point of contact, one beat long
-  col += vec3(1.0, 0.96, 0.88) * exp(-vAng * 26.0) * uSpark * 14.0;
+  // the spark is a hot point, but it is light in tissue, not a white lamp: keep
+  // it small and warm, or it clips to a grey cloud at contact
+  col += vec3(1.0, 0.88, 0.66) * exp(-vAng * 34.0) * uSpark * 4.6;
 
   // the shell is translucent: the rim lets the far side of the corona and the
   // granules behind the cell read through it
@@ -183,7 +185,7 @@ void main() {
   vec3 V = normalize(cameraPosition - vWorld);
   vec3 p = normalize(vObj);
 
-  float fres = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 3.0);
+  float fres = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 2.2);
 
   // radial striations of the zona pellucida
   float stri = fbm2(vec3(p.x * 17.0, p.y * 17.0, p.z * 4.2) + vec3(0.0, 0.0, uTime * 0.02));
@@ -192,12 +194,14 @@ void main() {
   // gelatinous, not plastic: thickness varies, the thin patches go nearly
   // clear and the edges catch the rim light
   float thick = 0.55 + 0.55 * fbm2(p * 6.4 + vec3(0.0, uTime * 0.01, 0.0));
-  float a = (0.012 + 0.40 * fres) * thick * (0.45 + 0.55 * stri) * (0.55 + 0.65 * haze);
+  // a gelatinous layer, not a glass line: the shell carries some body of its
+  // own instead of existing only as a bright rim
+  float a = (0.030 + 0.30 * fres) * thick * (0.45 + 0.55 * stri) * (0.55 + 0.65 * haze);
   a += uFlash * 0.10 * fres;
 
   vec3 col = mix(vec3(0.86, 0.58, 0.30), vec3(1.0, 0.86, 0.64), clamp(fres, 0.0, 1.0));
-  col *= 0.22 + 1.25 * fres;
-  col += uRimColor * pow(fres, 1.4) * 0.38;
+  col *= 0.32 + 1.00 * fres;
+  col += uRimColor * pow(fres, 1.4) * 0.22;
 
   gl_FragColor = vec4(col, a);
   #include <tonemapping_fragment>
