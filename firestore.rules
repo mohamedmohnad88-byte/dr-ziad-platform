@@ -181,10 +181,13 @@ service cloud.firestore {
             && request.resource.data.studentId == request.auth.uid
             && request.resource.data.amount is number
             && request.resource.data.amount >= 0
-            && (request.resource.data.type == 'purchase'
-                ? (request.resource.data.lessonId is string
-                   && request.resource.data.amount == lessonPrice(request.resource.data.lessonId))
-                : false));
+            && request.resource.data.type == 'purchase'
+            && request.resource.data.lessonId is string
+            && request.resource.data.amount == lessonPrice(request.resource.data.lessonId)
+            // A ledger row only counts when the entitlement it describes is
+            // created in the same commit, so a student cannot write stray
+            // purchase rows for lessons they never bought.
+            && existsAfter(/databases/$(database)/documents/purchases/$(purchaseId(request.auth.uid, request.resource.data.lessonId))));
       allow update, delete: if isAdmin();
     }
 

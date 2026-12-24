@@ -595,3 +595,47 @@ main {
   color: var(--admin-text-muted);
   white-space: nowrap;
 }
+
+/* ─── Settings ───────────────────────────────────────── */
+/* These classes were in the markup but had no rules, so every label and input
+   fell back to inline flow and the inputs collapsed to their default width. */
+.settings-card {
+  padding: 1.5rem;
+  border-radius: 18px;
+}
+.settings-card h3 {
+  margin: 1.25rem 0 0.85rem;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--admin-text);
+}
+.settings-card h3:first-child {
+  margin-top: 0;
+}
+.form-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+.form-row label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  font-size: 0.85rem;
+  color: var(--admin-text-muted);
+}
+.form-row input {
+  width: 100%;
+  padding: 0.7rem 0.9rem;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--admin-text);
+  font-family: inherit;
+  font-size: 0.95rem;
+}
+.form-row input:focus {
+  outline: none;
+  border-color: var(--admin-cyan);
+}

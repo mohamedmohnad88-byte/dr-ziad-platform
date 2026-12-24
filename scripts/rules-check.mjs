@@ -122,6 +122,13 @@ try {
   ]), 200);
   check('paid content opens once it is bought', await request(STUDENT, 'lessonContent/lesson_a'), 200);
   check('another lesson stays closed', await request(STUDENT, 'lessonContent/lesson_b'), 403);
+  check('a purchase row cannot be written without the purchase', await commit(STUDENT, [
+    update(`transactions/${STUDENT}_stray`, { studentId: S(STUDENT), lessonId: S('lesson_b'), type: S('purchase'), amount: N(40), balanceAfter: N(25) }),
+  ]), 403);
+  check('the admin can write a ledger row directly', await commit(ADMIN, [
+    update('transactions/admin_row', { studentId: S(OTHER), type: S('recharge'), amount: N(10) }),
+  ]), 200);
+
   // ─── instant recharge: a code is the only way a student may add value ──
   // This is the flow the student portal runs: claim the code, then credit the
   // wallet with exactly the code's own amount, once.
