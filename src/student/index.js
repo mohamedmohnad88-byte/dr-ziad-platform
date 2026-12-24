@@ -487,8 +487,10 @@ rechargeBtn?.addEventListener('click', async () => {
       if (remote) app.repo.ingestRechargeCode(remote);
     }
     const result = await redeemRechargeCodeNow(code);
-    rechargeMsg.textContent = `تم شحن رصيدك بـ ${result.amount} ج.م.`;
-    rechargeMsg.className = 'message-text success';
+    rechargeMsg.textContent = result.credited
+      ? `تم شحن رصيدك بـ ${result.amount} ج.م.`
+      : 'الكود ده اتشحن قبل كده على حسابك، ومفيش رصيد اتضاف تاني.';
+    rechargeMsg.className = result.credited ? 'message-text success' : 'message-text error';
     rechargeMsg.hidden = false;
     rechargeInput.value = '';
     renderPendingRecharges();

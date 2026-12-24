@@ -188,6 +188,7 @@ export async function redeemRechargeCodeNow(code) {
 
   const amount = Number(claimed.amount) || 0;
 
+  let credited = false;
   await runTransaction(db, async (tx) => {
     const walletSnap = await tx.get(walletRef);
     const wallet = walletSnap.exists() ? walletSnap.data() || {} : {};
@@ -204,9 +205,10 @@ export async function redeemRechargeCodeNow(code) {
       },
       { merge: true },
     );
+    credited = true;
   });
 
-  return { amount, balanceAfter: null };
+  return { amount, credited };
 }
 
 export function describeAuthError(error) {
