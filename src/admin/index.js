@@ -1,5 +1,6 @@
 import { initApp } from '../services/appCore.js';
 import { parseYouTubeId } from '../core/youtube.js';
+import { describeWriteError } from '../core/writeErrors.js';
 import {
   signInAdmin,
   signOutCurrent,
@@ -44,18 +45,6 @@ function panelReady() {
 function promptInput(message, defaultValue = '', type = 'text') {
   const result = window.prompt(message, defaultValue);
   return result === null ? undefined : result;
-}
-
-// A write the database refused must never look like it worked. Say what
-// happened, in words he can act on, instead of leaving the panel quiet.
-function describeWriteError(error) {
-  const code = String(error?.code || '');
-  if (code.includes('permission-denied')) return 'مفيش صلاحية للحفظ من الحساب ده';
-  if (code.includes('unauthenticated')) return 'الجلسة انتهت، سجّل دخول تاني';
-  if (code.includes('resource-exhausted')) return 'حد الاستخدام اليومي للقاعدة خلص';
-  if (code.includes('unavailable') || code.includes('offline') || code.includes('network'))
-    return 'مفيش اتصال بقاعدة البيانات';
-  return 'الخادم رفض الحفظ';
 }
 
 let lastWriteFailureAt = 0;

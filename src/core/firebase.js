@@ -8,7 +8,7 @@ import {
   onAuthStateChanged,
   updatePassword,
 } from 'firebase/auth';
-import { getFirestore, doc, getDoc, runTransaction } from 'firebase/firestore';
+import { getFirestore, doc, getDoc, runTransaction, connectFirestoreEmulator } from 'firebase/firestore';
 
 // Public client configuration for the dr-ziad-platform Firebase project.
 export const firebaseConfig = {
@@ -46,8 +46,26 @@ export function getFirebaseAuth() {
   return getAuth(getFirebaseApp());
 }
 
+// Test hook: the local audit build points Firestore at the emulator so the whole
+// admin and student flow can be exercised without touching the live database.
+// It is inert on every other origin and needs an explicit query flag.
+let emulatorAttached = false;
+function attachEmulatorIfRequested(db) {
+  if (emulatorAttached || typeof window === 'undefined') return;
+  const host = window.location.hostname;
+  if (host !== 'localhost' && host !== '127.0.0.1') return;
+  const flag = new URLSearchParams(window.location.search).get('firestoreEmulator');
+  if (!flag) return;
+  const [emulatorHost, emulatorPort] = flag.split(':');
+  connectFirestoreEmulator(db, emulatorHost || '127.0.0.1', Number(emulatorPort) || 8080);
+  emulatorAttached = true;
+  console.info('[firebase] Firestore connected to the local emulator');
+}
+
 export function getFirestoreDb() {
-  return getFirestore(getFirebaseApp());
+  const db = getFirestore(getFirebaseApp());
+  attachEmulatorIfRequested(db);
+  return db;
 }
 
 // ─── Auth helpers ────────────────────────────────────────────────────────

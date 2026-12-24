@@ -1,4 +1,5 @@
 import { evaluatePurchase, normalizeMoney } from '../core/domain.js';
+import { generateId } from '../core/ids.js';
 import { LessonNotFoundError, StudentNotFoundError } from '../core/errors.js';
 
 export class PurchaseService {
@@ -35,31 +36,46 @@ export class PurchaseService {
 
     const price = normalizeMoney(lesson.price);
     const balanceBefore = this.wallet.getBalance(studentId);
-    let balanceAfter = balanceBefore;
+    const balanceAfter = price > 0 ? normalizeMoney(balanceBefore - price) : balanceBefore;
 
-    if (price > 0) {
-      const debitResult = this.wallet.debitWallet(studentId, price);
-      if (debitResult === false) {
-        // This shouldn't happen if evaluatePurchase passed, but we double-check.
-        throw new Error('Insufficient balance in wallet');
-      }
-      balanceAfter = debitResult;
+    if (price > 0 && balanceAfter < 0) {
+      // evaluatePurchase already refused this; the guard stays so a stale balance
+      // on screen can never turn into a negative wallet on the server.
+      throw new Error('Insufficient balance in wallet');
     }
 
-    const transaction = this.repository.createTransaction({
+    const now = new Date().toISOString();
+    const transaction = {
+      id: generateId('tx'),
       type: 'purchase',
       amount: price,
-      studentId: studentId,
-      lessonId: lessonId,
+      studentId: String(studentId),
+      lessonId: String(lessonId),
+      code: null,
       balanceAfter,
+      reference: null,
+      createdAt: now,
       notes: `Purchase of lesson: ${lesson.title}`,
-    });
+    };
 
-    const purchase = this.repository.createPurchase({
-      studentId,
-      lessonId,
+    const purchase = {
+      id: generateId('purchase'),
+      studentId: String(studentId),
+      lessonId: String(lessonId),
       price,
+      amount: price,
       transactionId: transaction.id,
+      createdAt: now,
+      status: 'completed',
+    };
+
+    // One transaction for the wallet, the transaction row and the purchase row.
+    await this.repository.commitPurchaseAtomic({
+      studentId,
+      balanceAfter,
+      transaction,
+      purchase,
+      at: now,
     });
 
     return {

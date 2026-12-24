@@ -390,6 +390,9 @@ export class PlatformRepository {
       studentId: String(payload.studentId),
       lessonId: String(payload.lessonId),
       price: Number(payload.price) || 0,
+      // The security rules test `amount` on a purchase; keep both fields in step so
+      // the document the client writes is the document the rules expect.
+      amount: Number(payload.amount ?? payload.price) || 0,
       transactionId: payload.transactionId || null,
       createdAt: new Date().toISOString(),
       status: 'completed',
@@ -398,6 +401,34 @@ export class PlatformRepository {
       data.purchases.push(purchase);
     });
     return purchase;
+  }
+
+  // Prefer the store's transaction when it has one: a real Firestore transaction
+  // is the only form that is guaranteed all-or-nothing against the committed state.
+  async commitPurchaseAtomic(args) {
+    if (typeof this.store.runAtomicPurchase === 'function') {
+      return this.store.runAtomicPurchase(args);
+    }
+    return this.commitPurchase(args);
+  }
+
+  // A purchase is one write: the wallet debit, the purchase and its transaction
+  // are applied in a single store update, which the Firestore store turns into a
+  // single batch. Either all three land or none of them do, so a student can never
+  // be charged for a lesson they did not get.
+  commitPurchase({ studentId, balanceAfter, transaction, purchase, at }) {
+    const id = String(studentId);
+    const stamp = at || new Date().toISOString();
+    this.store.update((data) => {
+      data.wallets[id] = {
+        ...(data.wallets[id] || {}),
+        balance: Number(balanceAfter) || 0,
+        updatedAt: stamp,
+      };
+      if (transaction) data.transactions.push(transaction);
+      if (purchase) data.purchases.push(purchase);
+    });
+    return { purchase, transaction };
   }
 
   // ─── Resources ────────────────────────────────────────────

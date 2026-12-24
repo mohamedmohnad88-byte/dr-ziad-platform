@@ -9,6 +9,7 @@ import {
   describeAuthError,
 } from '../core/firebase.js';
 import { youtubeEmbedUrl } from '../core/youtube.js';
+import { describeWriteError } from '../core/writeErrors.js';
 
 let app = null;
 
@@ -396,17 +397,41 @@ lessonsGrid?.addEventListener('click', async (event) => {
   }
 });
 
+// A refused write must never read as success. The purchase is one batch, so when
+// it is refused nothing was charged; reload the signed-in data so the balance on
+// screen is the balance in the database.
+async function resyncStudentData() {
+  try {
+    app = await initApp({ force: true });
+    app.store.onChange?.(() => {
+      if (currentStudent) renderDashboard();
+    });
+    if (currentStudent) currentStudent = app.repo.getStudent(currentStudent.id) || currentStudent;
+    if (currentStudent) renderDashboard();
+  } catch (error) {
+    console.error('[portal] resync failed', error);
+  }
+}
+
 async function handlePurchase(lessonId) {
   const lesson = app.repo.getLesson(lessonId);
   if (!lesson) return;
   if (!window.confirm(`هل تريد شراء محاضرة "${lesson.title}" مقابل ${lesson.price} ج.م؟`)) return;
 
+  const buyBtn = lessonsGrid?.querySelector(`.btn-buy[data-id="${lessonId}"]`);
+  if (buyBtn) buyBtn.disabled = true;
+
   try {
     await app.purchase.purchaseLesson(currentStudent.id, lessonId);
+    const writeError = typeof app.store.whenIdle === 'function' ? await app.store.whenIdle() : null;
+    if (writeError) throw writeError;
     toast('تم الشراء بنجاح');
     renderDashboard();
   } catch (err) {
-    toast(err.message, 'error');
+    await resyncStudentData();
+    toast(describeWriteError(err), 'error');
+  } finally {
+    if (buyBtn) buyBtn.disabled = false;
   }
 }
 
@@ -536,6 +561,11 @@ rechargeBtn?.addEventListener('click', async () => {
     rechargeMsg.className = 'message-text error';
     rechargeMsg.hidden = false;
   }
+});
+
+// Any other refused write on this page (a recharge, a code claim) says so.
+window.addEventListener('platform-write-error', (event) => {
+  toast(`مش اتحفظ: ${describeWriteError(event.detail)}. جرّب تاني.`, 'error');
 });
 
 rechargeInput?.addEventListener('keydown', (event) => {

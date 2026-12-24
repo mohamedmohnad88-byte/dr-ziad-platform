@@ -55,10 +55,10 @@ void main() {
   // no clean circular outline: the front is eaten away unevenly around its
   // circumference, the way a wave in tissue actually spreads
   float ang = atan(d.y, d.x);
-  float patch = 0.30 + 0.85 * (0.5 + 0.5 * sin(ang * 7.0 + 1.7) * sin(ang * 11.0 - 0.9))
+  float patchAmt = 0.30 + 0.85 * (0.5 + 0.5 * sin(ang * 7.0 + 1.7) * sin(ang * 11.0 - 0.9))
                           * (0.5 + 0.5 * sin(ang * 17.0 + 2.3));
 
-  float a = (ring + inner) * (1.0 - smoothstep(0.30, 0.92, uProgress)) * patch;
+  float a = (ring + inner) * (1.0 - smoothstep(0.30, 0.92, uProgress)) * patchAmt;
   gl_FragColor = vec4(uColor * a * uIntensity, a * uIntensity);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

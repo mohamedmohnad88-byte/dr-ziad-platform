@@ -4,6 +4,7 @@ import {
   getDoc,
   onSnapshot,
   query,
+  runTransaction,
   setDoc,
   deleteDoc,
   where,
@@ -429,6 +430,46 @@ export class FirestoreStore {
       await Promise.allSettled([...this.pendingWrites]);
     }
     return this.lastWriteError;
+  }
+
+  // ─── Atomic money path ────────────────────────────────────────────────
+  //
+  // A purchase must never half-happen. A batched write is one commit, but a
+  // transaction is the only form Firestore guarantees as a single all-or-nothing
+  // unit against the committed state, so the wallet debit, the transaction row and
+  // the purchase row go in here together. Nothing is mirrored into memory until
+  // the transaction has committed, so a refusal leaves both the database and the
+  // screen untouched.
+  async runAtomicPurchase({ studentId, balanceAfter, transaction, purchase }) {
+    if (!transaction || !purchase) throw new Error('purchase records missing');
+    const id = String(studentId);
+    const walletRef = doc(this.db, 'wallets', id);
+    const transactionRef = doc(this.db, 'transactions', transaction.id);
+    const purchaseRef = doc(this.db, 'purchases', purchase.id);
+    const stamp = new Date().toISOString();
+    const nextBalance = Number(balanceAfter) || 0;
+
+    await runTransaction(this.db, async (tx) => {
+      const snap = await tx.get(walletRef);
+      const wallet = snap.exists() ? snap.data() || {} : {};
+      const current = Number(wallet.balance) || 0;
+      if (nextBalance > current) throw new Error('insufficient-balance');
+      tx.set(walletRef, { ...wallet, balance: nextBalance, updatedAt: stamp });
+      tx.set(transactionRef, transaction);
+      tx.set(purchaseRef, purchase);
+    });
+
+    this.data.wallets[id] = {
+      ...(this.data.wallets[id] || {}),
+      balance: nextBalance,
+      updatedAt: stamp,
+    };
+    const hasTx = this.data.transactions.some((row) => String(row.id) === String(transaction.id));
+    if (!hasTx) this.data.transactions = [...this.data.transactions, transaction];
+    const hasPurchase = this.data.purchases.some((row) => String(row.id) === String(purchase.id));
+    if (!hasPurchase) this.data.purchases = [...this.data.purchases, purchase];
+    this.notify();
+    return { purchase, transaction };
   }
 
   // ─── On-demand document reads (things a student may not subscribe to) ──
