@@ -1114,3 +1114,17 @@ body.portal-open #three-container {
   background: linear-gradient(180deg, rgba(6, 8, 15, 0) 35%, rgba(6, 8, 15, 0.72) 100%);
   pointer-events: none;
 }
+
+/* ─── Lesson card fallback + busy buttons ──────────────────────────────── */
+.lesson-card-initial {
+  position: absolute;
+  top: 10px;
+  inset-inline-start: 12px;
+  font-size: 1.6rem;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.28);
+  letter-spacing: 0.02em;
+  pointer-events: none;
+}
+
+.btn.is-busy { opacity: 0.75; cursor: progress; }

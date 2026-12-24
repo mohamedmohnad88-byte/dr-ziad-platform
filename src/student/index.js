@@ -88,6 +88,15 @@ function toast(message, tone = 'success') {
 
 // Only https links are rendered as links or thumbnails, so an admin-typed value
 // can never become a javascript: URL in a student's browser.
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 function safeUrl(value) {
   const raw = String(value ?? '').trim();
   return /^https:\/\//i.test(raw) ? raw : '';
@@ -159,7 +168,10 @@ loginForm?.addEventListener('submit', async (event) => {
   }
 
   const submitBtn = loginForm.querySelector('button[type=submit]');
+  const submitLabel = submitBtn.textContent;
   submitBtn.disabled = true;
+  submitBtn.classList.add('is-busy');
+  submitBtn.textContent = 'جاري الدخول…';
 
   try {
     await signInStudent(code, password);
@@ -185,6 +197,8 @@ loginForm?.addEventListener('submit', async (event) => {
     passwordInput.focus();
   } finally {
     submitBtn.disabled = false;
+    submitBtn.classList.remove('is-busy');
+    submitBtn.textContent = submitLabel;
   }
 });
 
@@ -276,15 +290,21 @@ function renderLessons(filter = 'all') {
   lessonsGrid.innerHTML = filtered
     .map(({ lesson, status, canAccess }) => {
       const thumb = safeUrl(lesson.thumbnail);
+      const title = escapeHtml(lesson.title);
+      const description = String(lesson.description || '').trim();
+      const shortDescription =
+        description.length > 70 ? `${description.slice(0, 70).trimEnd()}…` : description;
+      const initial = escapeHtml((lesson.title || '؟').trim().charAt(0));
       return `
     <article class="lesson-card glass">
       <div class="lesson-card-visual${thumb ? ' has-thumb' : ''}"${thumb ? ` style="background-image:url('${thumb}')"` : ''}>
+        ${thumb ? '' : `<span class="lesson-card-initial">${initial}</span>`}
         ${canAccess ? '<div class="play-overlay">▶</div>' : '<div class="lock-overlay">🔒</div>'}
       </div>
       <div class="lesson-card-body">
         <span class="badge ${status}">${getStatusLabel(status)}</span>
-        <h4>${lesson.title}</h4>
-        <p>${(lesson.description || '').substring(0, 60)}...</p>
+        <h4>${title}</h4>
+        ${shortDescription ? `<p>${escapeHtml(shortDescription)}</p>` : ''}
         <div class="lesson-card-footer">
           <span class="price">${lesson.price > 0 ? lesson.price + ' ج.م' : 'مجاني'}</span>
           ${canAccess
@@ -356,7 +376,13 @@ async function handlePurchase(lessonId) {
   if (!window.confirm(`هل تريد شراء محاضرة "${lesson.title}" مقابل ${lesson.price} ج.م؟`)) return;
 
   const buyBtn = lessonsGrid?.querySelector(`.btn-buy[data-id="${lessonId}"]`);
-  if (buyBtn) buyBtn.disabled = true;
+  if (buyBtn?.disabled) return;
+  const buyLabel = buyBtn ? buyBtn.textContent : '';
+  if (buyBtn) {
+    buyBtn.disabled = true;
+    buyBtn.classList.add('is-busy');
+    buyBtn.textContent = 'جاري الشراء…';
+  }
 
   try {
     await app.purchase.purchaseLesson(currentStudent.id, lessonId);
@@ -368,7 +394,11 @@ async function handlePurchase(lessonId) {
     await resyncStudentData();
     toast(describeWriteError(err), 'error');
   } finally {
-    if (buyBtn) buyBtn.disabled = false;
+    if (buyBtn) {
+      buyBtn.disabled = false;
+      buyBtn.classList.remove('is-busy');
+      buyBtn.textContent = buyLabel;
+    }
   }
 }
 
@@ -502,6 +532,11 @@ rechargeBtn?.addEventListener('click', async () => {
     return;
   }
 
+  const rechargeLabel = rechargeBtn.textContent;
+  rechargeBtn.disabled = true;
+  rechargeBtn.classList.add('is-busy');
+  rechargeBtn.textContent = 'جاري الشحن…';
+
   try {
     // The student's client never loads the codes collection, so the code they
     // typed is read by id first, then credited straight away.
@@ -522,6 +557,10 @@ rechargeBtn?.addEventListener('click', async () => {
     rechargeMsg.textContent = describeRefusal(err);
     rechargeMsg.className = 'message-text error';
     rechargeMsg.hidden = false;
+  } finally {
+    rechargeBtn.disabled = false;
+    rechargeBtn.classList.remove('is-busy');
+    rechargeBtn.textContent = rechargeLabel;
   }
 });
 
