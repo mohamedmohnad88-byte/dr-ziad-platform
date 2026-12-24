@@ -340,6 +340,74 @@
   </main>
 
   <!-- Student form modal -->
+  <div id="lesson-editor" class="admin-modal" hidden>
+    <form class="admin-modal-card" id="lesson-form" novalidate>
+      <div class="admin-modal-head">
+        <h3 id="lesson-editor-title">إضافة درس جديد</h3>
+        <button type="button" class="admin-modal-close" data-close-modal aria-label="إغلاق">&times;</button>
+      </div>
+
+      <div class="admin-modal-body">
+        <label class="field">
+          <span>عنوان الدرس</span>
+          <input type="text" id="f-lesson-title" dir="auto" placeholder="مثال: الدرس الأول — الحركة في خط مستقيم">
+        </label>
+
+        <label class="field">
+          <span>الوصف <em>(اختياري)</em></span>
+          <textarea id="f-lesson-description" rows="3" dir="auto" placeholder="سطر أو اتنين عن الدرس"></textarea>
+        </label>
+
+        <div class="field-row">
+          <label class="field">
+            <span>السعر (ج.م)</span>
+            <input type="number" id="f-lesson-price" min="0" step="1" inputmode="numeric" value="0">
+          </label>
+          <label class="field">
+            <span>الحالة</span>
+            <select id="f-lesson-status">
+              <option value="available">متاح للطلاب</option>
+              <option value="unavailable">غير متاح</option>
+            </select>
+          </label>
+        </div>
+
+        <label class="field">
+          <span>لينك فيديو YouTube <em>(اختياري)</em></span>
+          <input type="text" id="f-lesson-youtube" dir="ltr" spellcheck="false" placeholder="https://www.youtube.com/watch?v=...">
+        </label>
+
+        <div id="yt-preview" class="yt-preview" hidden>
+          <img id="yt-thumb" alt="" width="160" height="90" loading="lazy">
+          <div class="yt-meta">
+            <p id="yt-title" class="yt-title"></p>
+            <p id="yt-state" class="yt-state"></p>
+          </div>
+        </div>
+
+        <p class="form-hint">
+          الصق أي شكل من لينك يوتيوب: watch أو youtu.be أو shorts أو live. العنوان والصورة بييجوا لوحدهم.
+          لو الفيديو خاص (Private) أو متقيد بالعمر، مش هيشتغل للطلاب — خليه Unlisted أو Public.
+        </p>
+
+        <details class="advanced">
+          <summary>خيارات متقدمة</summary>
+          <label class="field">
+            <span>رابط MP4 مباشر <em>(اختياري)</em></span>
+            <input type="text" id="f-lesson-mp4" dir="ltr" spellcheck="false" placeholder="https://...mp4">
+          </label>
+        </details>
+
+        <p id="lesson-form-error" class="form-error" role="alert" hidden></p>
+      </div>
+
+      <div class="admin-modal-foot">
+        <button type="button" class="btn btn-ghost" data-close-modal>إلغاء</button>
+        <button type="submit" class="btn btn-primary" id="lesson-save">حفظ الدرس</button>
+      </div>
+    </form>
+  </div>
+
   <div id="student-modal" class="admin-modal" hidden>
     <form class="admin-modal-card" id="student-form" novalidate>
       <div class="admin-modal-head">

@@ -671,3 +671,101 @@ main {
 
 /* .btn sets its own display, which beats the hidden attribute */
 .admin-modal-actions .btn[hidden] { display: none; }
+
+/* ─── Lesson editor ─────────────────────────────────────────────────────── */
+.field-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.yt-preview {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  margin-bottom: 10px;
+}
+
+.yt-preview img {
+  width: 160px;
+  height: 90px;
+  object-fit: cover;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  flex: none;
+}
+
+.yt-meta { min-width: 0; }
+
+.yt-title {
+  margin: 0 0 4px;
+  font-weight: 600;
+  font-size: 0.95rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.yt-state {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--muted, #9aa4b2);
+}
+
+.yt-state.is-error { color: #ff8a8a; }
+
+.advanced {
+  margin: 6px 0 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.advanced summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+  color: var(--muted, #9aa4b2);
+}
+
+.advanced .field { margin-top: 10px; }
+
+@media (max-width: 560px) {
+  .field-row { grid-template-columns: 1fr; }
+  .yt-preview img { width: 110px; height: 62px; }
+}
+
+/* The lesson editor's description is a textarea, and the admin form never styled one. */
+.admin-modal .field textarea {
+  width: 100%;
+  min-height: 84px;
+  resize: vertical;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: inherit;
+  font: inherit;
+  line-height: 1.6;
+}
+
+.admin-modal .field textarea:focus {
+  outline: none;
+  border-color: rgba(140, 120, 255, 0.65);
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.admin-modal .field select {
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: inherit;
+  font: inherit;
+}

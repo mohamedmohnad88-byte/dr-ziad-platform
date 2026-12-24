@@ -427,56 +427,166 @@ function refreshLessonsList() {
     .join('');
 }
 
-async function addLesson() {
-  if (!panelReady()) return;
-  const title = promptInput('عنوان الدرس');
-  if (!title) return;
-  const description = promptInput('وصف الدرس (اختياري)') || '';
-  const price = promptInput('السعر (اتركه 0 للمجاني)', '0');
-  const youtubeLink = promptInput('رابط YouTube (اختياري) - حط اللينك كامل', '') || '';
-  const youtubeId = parseYouTubeId(youtubeLink);
-  if (youtubeLink && !youtubeId) {
-    showToast('اللينك مش لينك يوتيوب مفهوم. الدرس هيتحفظ بدون فيديو.', 'error');
-  }
-  const mp4Url = promptInput('رابط MP4 (اختياري)', '') || '';
+// ─── Lesson editor ───────────────────────────────────────────────────────
+// One form instead of a chain of prompt() boxes: the lesson's status is a select
+// with two values, so a typo can no longer save a lesson as unpublished, and the
+// YouTube link is resolved in place with its own title and thumbnail.
+let editingLessonId = null;
+let lessonTitleAutoFilled = false;
+let editingMediaKnown = true;
+let ytLookupToken = 0;
+let ytDebounce = 0;
 
-  const lesson = app.repo.createLesson({
-    title,
-    description,
-    price: Number(price) || 0,
-    media: { youtubeId, mp4Url },
-  });
+const lessonEl = (id) => document.getElementById(id);
 
-  refreshLessonsList();
-  refreshAttendanceSelect();
-  refreshDashboard();
-  await persist('تم إنشاء الدرس بنجاح');
+function setLessonError(message) {
+  const el = lessonEl('lesson-form-error');
+  if (!el) return;
+  el.textContent = message || '';
+  el.hidden = !message;
 }
 
-async function editLesson(lesson) {
-  const title = promptInput('العنوان', lesson.title);
-  if (title === undefined) return;
-  const description = promptInput('الوصف', lesson.description) ?? lesson.description;
-  const price = promptInput('السعر', String(lesson.price)) ?? String(lesson.price);
-  const youtubeLink = promptInput('رابط YouTube', lesson.media?.youtubeId || '');
-  const youtubeId = youtubeLink === undefined ? lesson.media?.youtubeId || '' : parseYouTubeId(youtubeLink);
-  if (youtubeLink && !youtubeId) {
-    showToast('اللينك مش لينك يوتيوب مفهوم. الفيديو هيتشال من الدرس.', 'error');
+function renderYouTubePreview(id, titleText = '') {
+  const box = lessonEl('yt-preview');
+  if (!box) return;
+  if (!id) {
+    box.hidden = true;
+    return;
   }
-  const mp4Url = promptInput('MP4 URL', lesson.media?.mp4Url || '') ?? '';
-  const status = window.prompt('الحالة (available/unavailable)', lesson.status) || lesson.status;
+  box.hidden = false;
+  lessonEl('yt-thumb').src = `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
+  lessonEl('yt-title').textContent = titleText || '';
+  const state = lessonEl('yt-state');
+  state.textContent = titleText ? '' : 'بنجيب عنوان الفيديو…';
+  state.className = 'yt-state';
+}
 
-  app.repo.updateLesson(lesson.id, {
+// The title comes from YouTube's own oEmbed data through noembed, which is the
+// only public endpoint that allows a browser call. If it is unreachable the field
+// stays empty and says so; the editor never blocks on the network.
+async function fetchYouTubeTitle(id) {
+  const token = ++ytLookupToken;
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 6000);
+    const url = `https://noembed.com/embed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${id}`)}`;
+    const res = await fetch(url, { signal: controller.signal });
+    clearTimeout(timer);
+    if (!res.ok) throw new Error('lookup failed');
+    const data = await res.json();
+    if (token !== ytLookupToken) return '';
+    return String(data?.title || '');
+  } catch {
+    return '';
+  }
+}
+
+async function handleYouTubeInput() {
+  const raw = lessonEl('f-lesson-youtube').value.trim();
+  if (!raw) {
+    renderYouTubePreview('');
+    setLessonError('');
+    return;
+  }
+  const id = parseYouTubeId(raw);
+  if (!id) {
+    renderYouTubePreview('');
+    const state = lessonEl('yt-state');
+    state.className = 'yt-state is-error';
+    setLessonError('اللينك ده مش لينك يوتيوب مفهوم. الصق لينك الفيديو كامل أو امسحه.');
+    return;
+  }
+  setLessonError('');
+  renderYouTubePreview(id);
+  const title = await fetchYouTubeTitle(id);
+  if (title) {
+    renderYouTubePreview(id, title);
+    const titleInput = lessonEl('f-lesson-title');
+    // never overwrite a title the admin typed himself
+    if (!titleInput.value.trim() || lessonTitleAutoFilled) {
+      titleInput.value = title;
+      lessonTitleAutoFilled = true;
+    }
+  } else {
+    const state = lessonEl('yt-state');
+    state.textContent = 'معرفناش نجيب العنوان لوحده. اكتبه فوق.';
+    state.className = 'yt-state is-error';
+  }
+}
+
+function openLessonEditor(lesson = null) {
+  editingLessonId = lesson?.id || null;
+  lessonTitleAutoFilled = false;
+  lessonEl('lesson-editor-title').textContent = lesson ? 'تعديل الدرس' : 'إضافة درس جديد';
+  lessonEl('f-lesson-title').value = lesson?.title || '';
+  lessonEl('f-lesson-description').value = lesson?.description || '';
+  lessonEl('f-lesson-price').value = String(lesson?.price ?? 0);
+  lessonEl('f-lesson-status').value = lesson?.status === 'unavailable' ? 'unavailable' : 'available';
+  // The video lives in lessonContent, not on the lesson, so an edit must load it
+  // before the form opens. If it is not loaded yet, the save leaves media alone
+  // rather than wiping a video the admin never saw.
+  const existingContent = lesson ? app.repo.getLessonContent?.(lesson.id) || null : null;
+  const media = existingContent?.media || lesson?.media || null;
+  editingMediaKnown = lesson ? Boolean(media) : true;
+  const youtubeId = media?.youtubeId || '';
+  lessonEl('f-lesson-youtube').value = youtubeId ? `https://www.youtube.com/watch?v=${youtubeId}` : '';
+  lessonEl('f-lesson-mp4').value = media?.mp4Url || '';
+  setLessonError('');
+  renderYouTubePreview(youtubeId, lesson?.thumbnail ? '' : '');
+  lessonEl('lesson-editor').hidden = false;
+  setTimeout(() => lessonEl('f-lesson-title').focus(), 30);
+}
+
+function closeLessonEditor() {
+  lessonEl('lesson-editor').hidden = true;
+}
+
+async function saveLessonFromEditor() {
+  if (!panelReady()) return;
+  const title = lessonEl('f-lesson-title').value.trim();
+  if (!title) {
+    setLessonError('اكتب عنوان الدرس الأول.');
+    lessonEl('f-lesson-title').focus();
+    return;
+  }
+  const price = Number(lessonEl('f-lesson-price').value.trim() || 0);
+  if (!Number.isFinite(price) || price < 0) {
+    setLessonError('السعر لازم يكون رقم صفر أو أكبر.');
+    return;
+  }
+  const youtubeRaw = lessonEl('f-lesson-youtube').value.trim();
+  const youtubeId = parseYouTubeId(youtubeRaw);
+  if (youtubeRaw && !youtubeId) {
+    setLessonError('اللينك ده مش لينك يوتيوب مفهوم. صحّحه أو امسحه.');
+    return;
+  }
+  const mp4Url = lessonEl('f-lesson-mp4').value.trim();
+  const payload = {
     title,
-    description,
-    price: Number(price) || 0,
-    media: { youtubeId, mp4Url },
-    status,
-  });
-
-  refreshLessonsList();
-  refreshAttendanceSelect();
-  await persist('تم تحديث الدرس');
+    description: lessonEl('f-lesson-description').value.trim(),
+    price,
+    status: lessonEl('f-lesson-status').value === 'unavailable' ? 'unavailable' : 'available',
+  };
+  // The thumbnail is not stored on the lesson: its URL contains the video id, and
+  // every signed-in student can read the lesson document, so storing it there
+  // would hand out the id that the paid content document is hiding.
+  if (editingMediaKnown || youtubeId || mp4Url) payload.media = { youtubeId, mp4Url };
+  const saveBtn = lessonEl('lesson-save');
+  const wasEditing = Boolean(editingLessonId);
+  saveBtn.disabled = true;
+  try {
+    if (wasEditing) app.repo.updateLesson(editingLessonId, payload);
+    else app.repo.createLesson(payload);
+    refreshLessonsList();
+    refreshAttendanceSelect();
+    refreshDashboard();
+    closeLessonEditor();
+    await persist(wasEditing ? 'تم تحديث الدرس' : 'تم إنشاء الدرس بنجاح');
+  } catch (error) {
+    setLessonError(describeRefusal(error));
+  } finally {
+    saveBtn.disabled = false;
+  }
 }
 
 function deleteLesson(id) {
@@ -949,6 +1059,7 @@ function startDashboard() {
   });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !document.getElementById('student-modal').hidden) closeStudentModal();
+    if (e.key === 'Escape' && !document.getElementById('lesson-editor').hidden) closeLessonEditor();
   });
   document.getElementById('cred-close').addEventListener('click', () => {
     if (confirmAction('قفلت بيانات الدخول؟ كلمة المرور مش هتظهر تاني في الصفحة دي.')) closeCredentialsModal();
@@ -972,12 +1083,27 @@ function startDashboard() {
   });
 
   // Lessons
-  document.getElementById('add-lesson-btn').addEventListener('click', addLesson);
+  document.getElementById('add-lesson-btn').addEventListener('click', () => openLessonEditor());
+  document.getElementById('lesson-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    saveLessonFromEditor();
+  });
+  document.getElementById('lesson-editor').addEventListener('click', (event) => {
+    if (event.target.id === 'lesson-editor' || event.target.closest('[data-close-modal]')) closeLessonEditor();
+  });
+  document.getElementById('f-lesson-youtube').addEventListener('input', () => {
+    clearTimeout(ytDebounce);
+    ytDebounce = setTimeout(handleYouTubeInput, 400);
+  });
+  document.getElementById('f-lesson-youtube').addEventListener('paste', () => {
+    clearTimeout(ytDebounce);
+    setTimeout(handleYouTubeInput, 60);
+  });
   document.getElementById('lesson-search').addEventListener('input', refreshLessonsList);
   document.getElementById('lessons-list').addEventListener('click', (e) => {
     const btn = e.target.closest('button');
     if (!btn) return;
-    if (btn.dataset.action === 'edit-lesson') editLesson(app.repo.getLesson(btn.dataset.id));
+    if (btn.dataset.action === 'edit-lesson') openLessonEditor(app.repo.getLesson(btn.dataset.id));
     if (btn.dataset.action === 'delete-lesson') deleteLesson(btn.dataset.id);
   });
 
