@@ -746,6 +746,9 @@ function startDashboard() {
   refreshAttendanceSelect();
   refreshAttendanceTable();
   refreshRechargeTable();
+  // Without this the pending list keeps its empty placeholder until the admin
+  // happens to generate a code, so a request a student filed never shows up.
+  refreshPendingRecharges();
   refreshTransactionsTable();
   refreshResourcesList();
   refreshAnnouncementsList();
