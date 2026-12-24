@@ -1,147 +1,298 @@
+import './style.css';
 import { getApp } from '../services/appCore.js';
 
 const app = getApp();
+
 let currentStudent = null;
 let currentSession = null;
+let activeFilter = 'all';
 
-// DOM Elements
-const loginOverlay = document.getElementById('login-overlay');
-const studentApp = document.getElementById('student-app');
+// ─── DOM ─────────────────────────────────────────────────────────────────
+const siteShell = document.getElementById('site-shell');
+const studentShell = document.getElementById('student-shell');
 const loginForm = document.getElementById('login-form');
 const loginError = document.getElementById('login-error');
+const codeInput = document.getElementById('student-code');
+const passwordInput = document.getElementById('student-password');
+const forgotToggle = document.getElementById('forgot-toggle');
+const forgotBack = document.getElementById('forgot-back');
+const forgotPanel = document.getElementById('forgot-panel');
+const forgotForm = document.getElementById('forgot-form');
+const forgotPhone = document.getElementById('forgot-phone');
+const forgotResult = document.getElementById('forgot-result');
+const forgotError = document.getElementById('forgot-error');
 const userNameEl = document.getElementById('user-name');
+const greetingNameEl = document.getElementById('greeting-name');
 const logoutBtn = document.getElementById('logout-btn');
+const backToSiteBtn = document.getElementById('back-to-site');
 const balanceEl = document.getElementById('balance-amount');
 const lessonsGrid = document.getElementById('lessons-list');
 const statPurchasedEl = document.getElementById('stat-purchased');
 const statAttendanceEl = document.getElementById('stat-attendance');
-
+const announcementsList = document.getElementById('announcements-list');
 const rechargeSection = document.getElementById('recharge-section');
 const showRechargeBtn = document.getElementById('show-recharge');
 const rechargeBtn = document.getElementById('recharge-btn');
 const rechargeInput = document.getElementById('recharge-code');
 const rechargeMsg = document.getElementById('recharge-message');
-
 const lessonModal = document.getElementById('lesson-modal');
 const modalTitle = document.getElementById('modal-title');
 const modalDesc = document.getElementById('modal-desc');
 const playerContainer = document.getElementById('lesson-player');
 const resourcesList = document.getElementById('resources-list');
 const closeModalBtn = document.querySelector('.close-modal');
-
 const filterBtns = document.querySelectorAll('.tab-btn');
+const toastEl = document.getElementById('portal-toast');
 
-// ─── Auth Logic ───────────────────────────────────────────────────────────
+const SESSION_KEY = 'dr-ziad-session';
+const PORTAL_FLAG = 'dr-ziad-portal-open';
 
-function initAuth() {
-  const saved = localStorage.getItem('dr-ziad-session');
-  if (saved) {
-    try {
-      const session = JSON.parse(saved);
-      const student = app.auth.verifySession(session);
-      if (student) {
-        onLoginSuccess(student, session);
-        return;
-      }
-    } catch (e) {
-      localStorage.removeItem('dr-ziad-session');
-    }
+// ─── Helpers ─────────────────────────────────────────────────────────────
+function scrollToTop() {
+  if (window.__lenis) {
+    window.__lenis.scrollTo(0, { immediate: true });
   }
-  showLogin();
+  window.scrollTo({ top: 0, behavior: 'auto' });
+  document.documentElement.scrollTop = 0;
+  document.body.scrollTop = 0;
 }
 
-function showLogin() {
-  loginOverlay.hidden = false;
-  studentApp.hidden = true;
+function scrollToPortal() {
+  const target = document.getElementById('portal');
+  if (!target) return;
+  if (window.__lenis) {
+    window.__lenis.scrollTo(target, { offset: -80 });
+  } else {
+    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 }
 
+let toastTimer = null;
+function toast(message, tone = 'success') {
+  if (!toastEl) return;
+  toastEl.textContent = message;
+  toastEl.dataset.tone = tone;
+  toastEl.hidden = false;
+  requestAnimationFrame(() => toastEl.classList.add('is-visible'));
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    toastEl.classList.remove('is-visible');
+    setTimeout(() => { toastEl.hidden = true; }, 260);
+  }, 3200);
+}
+
+// ─── Session ─────────────────────────────────────────────────────────────
+function readSession() {
+  try {
+    const saved = localStorage.getItem(SESSION_KEY);
+    if (!saved) return null;
+    const session = JSON.parse(saved);
+    const student = app.auth.verifySession(session);
+    return student ? { student, session } : null;
+  } catch {
+    localStorage.removeItem(SESSION_KEY);
+    return null;
+  }
+}
+
+function restoreSession() {
+  const restored = readSession();
+  if (!restored) {
+    localStorage.removeItem(SESSION_KEY);
+    return;
+  }
+  currentStudent = restored.student;
+  currentSession = restored.session;
+  // A refresh inside the portal keeps the portal open; a fresh visit starts on the landing page.
+  if (sessionStorage.getItem(PORTAL_FLAG) === '1') {
+    openPortal();
+  } else {
+    showLoginCard();
+  }
+}
+
+// ─── View switching ──────────────────────────────────────────────────────
+function openPortal() {
+  if (!currentStudent) {
+    scrollToPortal();
+    codeInput?.focus();
+    return;
+  }
+  document.body.classList.add('portal-open');
+  siteShell.hidden = true;
+  studentShell.hidden = false;
+  sessionStorage.setItem(PORTAL_FLAG, '1');
+  scrollToTop();
+  renderDashboard();
+}
+
+function showLoginCard() {
+  document.body.classList.remove('portal-open');
+  studentShell.hidden = true;
+  siteShell.hidden = false;
+}
+
+function exitToPortalSection() {
+  showLoginCard();
+  sessionStorage.removeItem(PORTAL_FLAG);
+  requestAnimationFrame(() => scrollToPortal());
+}
+
+// ─── Auth ────────────────────────────────────────────────────────────────
 function onLoginSuccess(student, session) {
   currentStudent = student;
   currentSession = session;
-  localStorage.setItem('dr-ziad-session', JSON.stringify(session));
-  
-  loginOverlay.hidden = true;
-  studentApp.hidden = false;
-  
-  userNameEl.textContent = student.name;
-  refreshDashboard();
+  localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  loginError.hidden = true;
+  loginForm.reset();
+  openPortal();
+  toast(`أهلاً ${student.name}`);
 }
 
-loginForm.addEventListener('submit', (e) => {
-  e.preventDefault();
-  const code = document.getElementById('student-code').value;
-  const pin = document.getElementById('student-pin').value;
-  
+loginForm?.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const code = codeInput.value.trim();
+  const password = passwordInput.value.trim();
+
+  if (!code || !password) {
+    loginError.textContent = 'اكتب كود الطالب ورقم ولي الأمر الأول.';
+    loginError.hidden = false;
+    return;
+  }
+
   try {
-    const session = app.auth.login(code, pin);
+    const session = app.auth.login(code, password);
     const student = app.repo.getStudent(session.studentId);
     onLoginSuccess(student, session);
   } catch (err) {
-    loginError.textContent = err.message;
+    loginError.textContent = err.message || 'تعذر تسجيل الدخول. تأكد من الكود ورقم ولي الأمر.';
     loginError.hidden = false;
+    passwordInput.value = '';
+    passwordInput.focus();
   }
 });
 
-logoutBtn.addEventListener('click', () => {
-  localStorage.removeItem('dr-ziad-session');
-  currentStudent = null;
-  currentSession = null;
-  showLogin();
-});
-
-// ─── Dashboard Logic ──────────────────────────────────────────────────────
-
-function refreshDashboard() {
-  if (!currentStudent) return;
-  
-  // Wallet
-  const balance = app.wallet.getBalance(currentStudent.id);
-  balanceEl.textContent = balance.toFixed(2);
-  
-  // Stats
-  const purchases = app.purchase.getStudentPurchases(currentStudent.id);
-  statPurchasedEl.textContent = purchases.length;
-  
-  const attSummary = app.attendance.getAttendanceSummaryForStudent(currentStudent.id);
-  statAttendanceEl.textContent = `${attSummary.presentRate}%`;
-  
-  renderLessons();
+// ─── Forgot password (recover the student code by guardian phone) ────────
+function showForgotPanel() {
+  loginForm.hidden = true;
+  forgotPanel.hidden = false;
+  forgotError.hidden = true;
+  forgotResult.hidden = true;
+  forgotResult.innerHTML = '';
+  forgotPhone.value = '';
+  requestAnimationFrame(() => forgotPhone.focus());
 }
 
-function renderLessons(filter = 'all') {
-  const summary = app.lessonAccess.getAccessSummaryForStudent(currentStudent);
-  
-  let filtered = summary;
-  if (filter === 'purchased') {
-    filtered = summary.filter(s => s.status === 'purchased' || s.status === 'available_via_attendance' || s.lesson.price === 0);
-  } else if (filter === 'locked') {
-    filtered = summary.filter(s => s.status === 'locked');
-  }
-  
-  if (filtered.length === 0) {
-    lessonsGrid.innerHTML = '<div class="empty-state">لا توجد محاضرات في هذا القسم حالياً</div>';
+function showLoginPanel() {
+  forgotPanel.hidden = true;
+  loginForm.hidden = false;
+  loginError.hidden = true;
+  requestAnimationFrame(() => codeInput.focus());
+}
+
+function useRecoveredCode(code) {
+  codeInput.value = code;
+  passwordInput.value = '';
+  showLoginPanel();
+  requestAnimationFrame(() => passwordInput.focus());
+}
+
+forgotToggle?.addEventListener('click', showForgotPanel);
+forgotBack?.addEventListener('click', showLoginPanel);
+
+forgotForm?.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const phone = forgotPhone.value.trim();
+  forgotError.hidden = true;
+  forgotResult.hidden = true;
+  forgotResult.innerHTML = '';
+
+  if (phone.replace(/\D/g, '').length < 8) {
+    forgotError.textContent = 'اكتب رقم ولي الأمر كامل.';
+    forgotError.hidden = false;
     return;
   }
-  
-  lessonsGrid.innerHTML = filtered.map(({ lesson, status, canAccess }) => `
-    <div class="lesson-card glass">
-      <div class="lesson-card-visual">
-        ${canAccess ? '<div class="play-overlay">▶</div>' : '<div class="lock-overlay">🔒</div>'}
-      </div>
-      <div class="lesson-card-body">
-        <span class="badge ${status}">${getStatusLabel(status)}</span>
-        <h4>${lesson.title}</h4>
-        <p>${lesson.description.substring(0, 60)}...</p>
-        <div class="lesson-card-footer">
-          <span class="price">${lesson.price > 0 ? lesson.price + ' ج.م' : 'مجاني'}</span>
-          ${canAccess 
-            ? `<button class="btn btn-primary btn-sm btn-view" data-id="${lesson.id}">شاهد الآن</button>`
-            : `<button class="btn btn-ghost btn-sm btn-buy" data-id="${lesson.id}">شراء</button>`
-          }
-        </div>
-      </div>
-    </div>
-  `).join('');
+
+  const matches = app.auth.recoverByPhone(phone);
+
+  if (matches.length === 0) {
+    forgotError.textContent = 'مفيش طالب مسجّل بالرقم ده. راجع الرقم أو كلّم إدارة المنصة.';
+    forgotError.hidden = false;
+    return;
+  }
+
+  if (matches.length === 1) {
+    const [match] = matches;
+    forgotResult.innerHTML = `
+      <div class="recover-card">
+        <span class="recover-label">كود الطالب</span>
+        <strong class="recover-code">${match.code}</strong>
+        <p class="recover-name">${match.name}</p>
+        <p class="recover-hint">كلمة المرور هي نفس رقم ولي الأمر اللي كتبته.</p>
+        <button type="button" class="btn btn-primary btn-full" data-fill-code="${match.code}">دخول بالكود</button>
+      </div>`;
+    forgotResult.hidden = false;
+    return;
+  }
+
+  forgotResult.innerHTML = `
+    <div class="recover-card">
+      <span class="recover-label">الرقم مسجّل لأكثر من طالب</span>
+      <p class="recover-hint">اختار اسمك وهنحط كودك في خانة الدخول.</p>
+      <ul class="recover-list">
+        ${matches
+          .map(
+            (match) => `<li>
+              <span class="recover-name">${match.name}</span>
+              <button type="button" class="recover-pick" data-fill-code="${match.code}">${match.code}</button>
+            </li>`,
+          )
+          .join('')}
+      </ul>
+      <p class="recover-hint">كلمة المرور هي نفس رقم ولي الأمر اللي كتبته.</p>
+    </div>`;
+  forgotResult.hidden = false;
+});
+
+forgotResult?.addEventListener('click', (event) => {
+  const pick = event.target.closest('[data-fill-code]');
+  if (!pick) return;
+  useRecoveredCode(pick.dataset.fillCode);
+});
+
+logoutBtn?.addEventListener('click', () => {
+  localStorage.removeItem(SESSION_KEY);
+  sessionStorage.removeItem(PORTAL_FLAG);
+  currentStudent = null;
+  currentSession = null;
+  rechargeSection.hidden = true;
+  rechargeMsg.hidden = true;
+  rechargeInput.value = '';
+  exitToPortalSection();
+  toast('تم تسجيل الخروج');
+});
+
+backToSiteBtn?.addEventListener('click', () => {
+  exitToPortalSection();
+});
+
+// ─── Dashboard ───────────────────────────────────────────────────────────
+function renderDashboard() {
+  if (!currentStudent) return;
+
+  userNameEl.textContent = currentStudent.name;
+  if (greetingNameEl) greetingNameEl.textContent = currentStudent.name.split(' ')[0];
+
+  balanceEl.textContent = app.wallet.getBalance(currentStudent.id).toFixed(2);
+
+  const purchases = app.purchase.getStudentPurchases(currentStudent.id);
+  statPurchasedEl.textContent = purchases.length;
+
+  const attSummary = app.attendance.getAttendanceSummaryForStudent(currentStudent.id);
+  statAttendanceEl.textContent = `${attSummary.presentRate}%`;
+
+  renderLessons(activeFilter);
+  renderAnnouncements();
 }
 
 function getStatusLabel(status) {
@@ -150,95 +301,163 @@ function getStatusLabel(status) {
     available_via_attendance: 'متاح (حضور)',
     purchased: 'تم الشراء',
     locked: 'مغلق',
-    unavailable: 'غير متاح'
+    unavailable: 'غير متاح',
   };
   return labels[status] || status;
 }
 
-// ─── Event Handlers ───────────────────────────────────────────────────────
+function renderLessons(filter = 'all') {
+  activeFilter = filter;
+  const summary = app.lessonAccess.getAccessSummaryForStudent(currentStudent);
 
-lessonsGrid.addEventListener('click', async (e) => {
-  const viewBtn = e.target.closest('.btn-view');
-  const buyBtn = e.target.closest('.btn-buy');
-  
+  let filtered = summary;
+  if (filter === 'purchased') {
+    filtered = summary.filter(
+      (s) => s.status === 'purchased' || s.status === 'available_via_attendance' || s.lesson.price === 0,
+    );
+  } else if (filter === 'locked') {
+    filtered = summary.filter((s) => s.status === 'locked');
+  }
+
+  if (filtered.length === 0) {
+    lessonsGrid.innerHTML = '<div class="empty-state">لا توجد محاضرات في هذا القسم حالياً</div>';
+    return;
+  }
+
+  lessonsGrid.innerHTML = filtered
+    .map(({ lesson, status, canAccess }) => `
+    <article class="lesson-card glass">
+      <div class="lesson-card-visual">
+        ${canAccess ? '<div class="play-overlay">▶</div>' : '<div class="lock-overlay">🔒</div>'}
+      </div>
+      <div class="lesson-card-body">
+        <span class="badge ${status}">${getStatusLabel(status)}</span>
+        <h4>${lesson.title}</h4>
+        <p>${(lesson.description || '').substring(0, 60)}...</p>
+        <div class="lesson-card-footer">
+          <span class="price">${lesson.price > 0 ? lesson.price + ' ج.م' : 'مجاني'}</span>
+          ${canAccess
+            ? `<button class="btn btn-primary btn-sm btn-view" data-id="${lesson.id}" type="button">شاهد الآن</button>`
+            : `<button class="btn btn-ghost btn-sm btn-buy" data-id="${lesson.id}" type="button">شراء</button>`}
+        </div>
+      </div>
+    </article>
+  `)
+    .join('');
+}
+
+function renderAnnouncements() {
+  if (!announcementsList) return;
+  const items = app.repo
+    .listAnnouncements()
+    .filter((a) => a.published)
+    .filter((a) => a.audience !== 'students' || (a.studentIds || []).includes(currentStudent.id))
+    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+    .slice(0, 4);
+
+  if (items.length === 0) {
+    announcementsList.innerHTML = '<p class="empty-state">لا توجد إعلانات حالياً</p>';
+    return;
+  }
+
+  announcementsList.innerHTML = items
+    .map((a) => `
+      <div class="announcement-item">
+        <h5>${a.title}</h5>
+        <p>${a.body}</p>
+      </div>
+    `)
+    .join('');
+}
+
+// ─── Lessons interactions ────────────────────────────────────────────────
+lessonsGrid?.addEventListener('click', async (event) => {
+  const viewBtn = event.target.closest('.btn-view');
+  const buyBtn = event.target.closest('.btn-buy');
+
   if (viewBtn) {
-    const id = viewBtn.dataset.id;
-    openLesson(id);
+    openLesson(viewBtn.dataset.id);
   } else if (buyBtn) {
-    const id = buyBtn.dataset.id;
-    await handlePurchase(id);
+    await handlePurchase(buyBtn.dataset.id);
   }
 });
 
 async function handlePurchase(lessonId) {
   const lesson = app.repo.getLesson(lessonId);
-  if (!confirm(`هل تريد شراء محاضرة "${lesson.title}" مقابل ${lesson.price} ج.م؟`)) return;
-  
+  if (!lesson) return;
+  if (!window.confirm(`هل تريد شراء محاضرة "${lesson.title}" مقابل ${lesson.price} ج.م؟`)) return;
+
   try {
     await app.purchase.purchaseLesson(currentStudent.id, lessonId);
-    alert('تم الشراء بنجاح!');
-    refreshDashboard();
+    toast('تم الشراء بنجاح');
+    renderDashboard();
   } catch (err) {
-    alert(err.message);
+    toast(err.message, 'error');
   }
 }
 
 function openLesson(lessonId) {
   const lesson = app.repo.getLesson(lessonId);
-  const canAccess = app.lessonAccess.canAccess(currentStudent, lesson);
-  
-  if (!canAccess) {
-    alert('ليس لديك صلاحية لمشاهدة هذا الدرس');
+  if (!lesson) return;
+  if (!app.lessonAccess.canAccess(currentStudent, lesson)) {
+    toast('ليس لديك صلاحية لمشاهدة هذه المحاضرة', 'error');
     return;
   }
-  
+
   modalTitle.textContent = lesson.title;
   modalDesc.textContent = lesson.description;
-  
-  // Player
+
   if (lesson.media?.youtubeId) {
     playerContainer.innerHTML = `<iframe width="100%" height="100%" src="https://www.youtube.com/embed/${lesson.media.youtubeId}" frameborder="0" allowfullscreen></iframe>`;
   } else {
-    playerContainer.innerHTML = `<div class="no-video">فيديو المحاضرة غير متاح حالياً</div>`;
+    playerContainer.innerHTML = '<div class="no-video">فيديو المحاضرة غير متاح حالياً</div>';
   }
-  
-  // Resources
+
   const resources = app.repo.getResourcesForLesson(lessonId);
-  if (resources.length === 0) {
-    resourcesList.innerHTML = '<li>لا توجد مرفقات</li>';
-  } else {
-    resourcesList.innerHTML = resources.map(r => `
-      <li>
-        <a href="${r.url}" target="_blank">📄 ${r.title}</a>
-      </li>
-    `).join('');
-  }
-  
+  resourcesList.innerHTML = resources.length === 0
+    ? '<li>لا توجد مرفقات</li>'
+    : resources.map((r) => `<li><a href="${r.url}" target="_blank" rel="noopener">📄 ${r.title}</a></li>`).join('');
+
   lessonModal.hidden = false;
   document.body.style.overflow = 'hidden';
 }
 
-closeModalBtn.addEventListener('click', () => {
+closeModalBtn?.addEventListener('click', () => {
   lessonModal.hidden = true;
   playerContainer.innerHTML = '';
   document.body.style.overflow = '';
 });
 
-showRechargeBtn.addEventListener('click', () => {
-  rechargeSection.hidden = !rechargeSection.hidden;
+lessonModal?.addEventListener('click', (event) => {
+  if (event.target === lessonModal) {
+    lessonModal.hidden = true;
+    playerContainer.innerHTML = '';
+    document.body.style.overflow = '';
+  }
 });
 
-rechargeBtn.addEventListener('click', () => {
+// ─── Wallet ──────────────────────────────────────────────────────────────
+showRechargeBtn?.addEventListener('click', () => {
+  rechargeSection.hidden = !rechargeSection.hidden;
+  if (!rechargeSection.hidden) rechargeInput.focus();
+});
+
+rechargeBtn?.addEventListener('click', () => {
   const code = rechargeInput.value.trim();
-  if (!code) return;
-  
+  if (!code) {
+    rechargeMsg.textContent = 'اكتب كود الشحن الأول.';
+    rechargeMsg.className = 'message-text error';
+    rechargeMsg.hidden = false;
+    return;
+  }
+
   try {
     const result = app.recharge.redeemCode(currentStudent, code);
     rechargeMsg.textContent = `تم الشحن بنجاح! رصيدك الجديد: ${result.balanceAfter} ج.م`;
     rechargeMsg.className = 'message-text success';
     rechargeMsg.hidden = false;
     rechargeInput.value = '';
-    refreshDashboard();
+    renderDashboard();
   } catch (err) {
     rechargeMsg.textContent = err.message;
     rechargeMsg.className = 'message-text error';
@@ -246,13 +465,30 @@ rechargeBtn.addEventListener('click', () => {
   }
 });
 
-filterBtns.forEach(btn => {
+rechargeInput?.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    rechargeBtn.click();
+  }
+});
+
+// ─── Filters ─────────────────────────────────────────────────────────────
+filterBtns.forEach((btn) => {
   btn.addEventListener('click', () => {
-    filterBtns.forEach(b => b.classList.remove('active'));
+    filterBtns.forEach((b) => b.classList.remove('active'));
     btn.classList.add('active');
     renderLessons(btn.dataset.filter);
   });
 });
 
-// Initialize
-document.addEventListener('DOMContentLoaded', initAuth);
+// ─── Portal entry points ─────────────────────────────────────────────────
+document.querySelectorAll('[data-portal-entry]').forEach((el) => {
+  el.addEventListener('click', (event) => {
+    if (!currentStudent) return; // no session yet: let the anchor scroll to the login card
+    event.preventDefault();
+    openPortal();
+  });
+});
+
+// ─── Boot ────────────────────────────────────────────────────────────────
+restoreSession();
