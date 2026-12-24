@@ -2,7 +2,6 @@ import './style.css'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import Lenis from 'lenis'
-import { createHeroScene } from './hero/index.js'
 
 // Register GSAP plugin
 gsap.registerPlugin(ScrollTrigger)
@@ -106,11 +105,6 @@ function initHeroParticles() {
     })
   }
 }
-
-// ── Hero: real-time WebGL scene (oocyte + fertilisation) ───────────────
-const heroContainer = document.getElementById('three-container')
-const heroScene = createHeroScene(heroContainer)
-if (!heroScene && heroContainer) heroContainer.classList.add('is-fallback')
 
 // ── Cleanup on page hide (battery optimization) ─────────────────────────
 document.addEventListener('visibilitychange', () => {
