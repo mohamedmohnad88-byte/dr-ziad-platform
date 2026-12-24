@@ -210,7 +210,10 @@ async function saveStudentForm(event) {
       }
       showToast('تم تحديث بيانات الطالب');
     } else {
-      const password = guardianPhone || phone;
+      // The one place the student password is decided: the guardian's phone,
+      // falling back to the student's own number. Change it here and in
+      // PlatformRepository.getStudentLoginPhone to move to generated passwords.
+      const password = app.repo.getStudentLoginPhone({ guardianPhone, phone });
       const { uid } = await createStudentAccount({ code, password });
       const student = app.repo.createStudent({ id: uid, name, code, guardianPhone, phone, notes });
       showToast(`تم إضافة الطالب. كود الدخول: ${student.code} — كلمة المرور: ${app.repo.getStudentLoginPhone(student)}`);

@@ -80,7 +80,9 @@ export class PlatformRepository {
     );
   }
 
-  // The student's password is the guardian's phone, falling back to the student's own number.
+  // Single source of truth for the student password: the guardian's phone,
+  // falling back to the student's own number. Swapping to a generated password
+  // later means changing this function and where a new student is created.
   getStudentLoginPhone(student) {
     if (!student) return '';
     return normalizePhone(student.guardianPhone) || normalizePhone(student.phone) || '';
