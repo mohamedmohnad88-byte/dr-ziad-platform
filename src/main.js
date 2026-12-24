@@ -14,6 +14,9 @@ const lenis = new Lenis({
   smooth: true,
 })
 
+// Expose the instance so in-page views (student portal) can control scrolling
+window.__lenis = lenis
+
 // Sync Lenis with GSAP ticker (drives both ScrollTrigger and Lenis in one rAF)
 gsap.ticker.add((time) => {
   lenis.raf(time * 1000)
