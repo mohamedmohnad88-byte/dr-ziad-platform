@@ -76,18 +76,20 @@ void main() {
 
   // light scattering through tissue: no circular outline, the front is eaten
   // away unevenly and the falloff is soft in both directions from the membrane
-  float grain = 0.55 + 0.45 * n2(d * 4.0 + vec2(uTime * 0.7, uTime * 0.4));
+  float grain = 0.42 + 0.58 * (0.6 * n2(d * 6.5 + vec2(uTime * 0.7, uTime * 0.4))
+                             + 0.4 * n2(d * 13.0 - vec2(uTime * 0.5, uTime * 0.9)));
   // light in living tissue: a small hot near-white core, amber as it spreads,
-  // then gold trailing off. it has to fall off, not sit at one density
-  float hot = exp(-pow(r / (0.15 + 0.09 * grain), 1.2));
-  float warm = exp(-pow(r / (0.48 + 0.24 * grain), 2.0)) * 0.42;
-  float trail = exp(-r / (0.85 + 0.40 * grain)) * 0.16;
-  float edge = 1.0 - smoothstep(0.55, 0.98, r);
-  float a = (hot + warm + trail) * grain * uIntensity * edge;
+  // then gold trailing off. it has to fall off, not sit at one density, and the
+  // amber has to dominate or the whole thing turns to grey fog
+  float hot = exp(-pow(r / (0.10 + 0.07 * grain), 1.3)) * 0.85;
+  float warm = exp(-pow(r / (0.36 + 0.20 * grain), 2.0)) * 0.62;
+  float trail = exp(-r / (0.62 + 0.30 * grain)) * 0.11;
+  float edge = 1.0 - smoothstep(0.42, 0.92, r);
+  float a = (hot + warm + trail) * grain * uIntensity * edge * 0.62;
 
-  vec3 col = vec3(1.0, 0.97, 0.92) * hot * 1.15;
-  col += vec3(1.0, 0.66, 0.30) * warm;
-  col += vec3(0.95, 0.45, 0.16) * trail;
+  vec3 col = vec3(1.0, 0.94, 0.84) * hot * 0.95;
+  col += vec3(1.0, 0.62, 0.26) * warm * 0.95;
+  col += vec3(0.92, 0.40, 0.12) * trail * 0.55;
   gl_FragColor = vec4(col * a, a);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

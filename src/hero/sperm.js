@@ -100,7 +100,7 @@ function buildSpermGeometry(tailSegments = 68, tailRadial = 6) {
     for (let i = 0; i < ringCount; i++) {
       const t = i / tailSegments
       const z = start + length * t
-      const r = 0.0044 * Math.pow(1 - t, 0.5) + 0.0006
+      const r = 0.0064 * Math.pow(1 - t, 0.55) + 0.0007
       for (let j = 0; j < tailRadial; j++) {
         const a = (j / tailRadial) * Math.PI * 2 + t * 2.4
         verts.push(Math.cos(a) * r, Math.sin(a) * r, z)
@@ -154,6 +154,7 @@ varying float vTint;
 varying float vLocalZ;
 varying float vCrest;
 varying float vBright;
+varying float vSpeed;
 
 const float TAIL_LEN = 0.66;
 
@@ -213,6 +214,7 @@ void main() {
   vTint = aTint;
   vLocalZ = position.z;
   vCrest = w1 + 0.34 * w2;
+  vSpeed = cos(ph1);
   vBright = aBright;
 
   gl_Position = projectionMatrix * viewMatrix * world;
@@ -240,6 +242,7 @@ varying float vTint;
 varying float vLocalZ;
 varying float vCrest;
 varying float vBright;
+varying float vSpeed;
 
 void main() {
   vec3 N = normalize(vNormalW);
@@ -267,28 +270,34 @@ void main() {
   float z01 = clamp(vLocalZ / 0.078, -1.0, 1.0);
   // the nucleus stays dark and the acrosome is only the front cap, so the head
   // reads as a drawn shape with an interior instead of a lit blob
-  float acro = smoothstep(0.44, 0.84, z01);
-  vec3 headCol = mix(vec3(0.040, 0.052, 0.115), vec3(0.74, 0.83, 1.0), acro);
-  headCol *= 0.22 + 2.05 * key;
-  headCol += uRimColor * pow(fres, 3.0) * 2.30;
-  headCol += uKeyColor * spec * 1.15;
-  headCol += vec3(0.88, 0.94, 1.0) * exp(-pow((z01 - 0.34) * 26.0, 2.0)) * 0.22;
-  headCol += uEggColor * eggLambert * eggAtten * 0.42;
+  float acro = smoothstep(0.40, 0.82, z01);
+  vec3 headCol = mix(vec3(0.115, 0.062, 0.038), vec3(0.97, 0.89, 0.74), acro);
+  headCol *= 0.24 + 1.70 * key;
+  // backlit: the light of the oocyte comes through the head, so the cell reads
+  // as tissue you can see into, not a dark silhouette
+  headCol += uEggColor * eggLambert * eggAtten * 0.95;
+  headCol += uRimColor * pow(fres, 2.6) * 0.90;
+  headCol += uKeyColor * spec * 0.90;
+  headCol += vec3(1.0, 0.88, 0.70) * exp(-pow((z01 - 0.30) * 26.0, 2.0)) * 0.26;
 
-  // ── midpiece: a dimmer, slightly warm band
-  vec3 midCol = mix(vec3(0.16, 0.14, 0.22), vec3(0.55, 0.55, 0.7), key);
-  midCol += uRimColor * fres * 1.4 + uKeyColor * spec * 0.7;
+  // ── midpiece: a dimmer, warmer band, still catching the egg's light
+  vec3 midCol = mix(vec3(0.10, 0.072, 0.052), vec3(0.70, 0.58, 0.44), key);
+  midCol += uRimColor * fres * 0.75 + uKeyColor * spec * 0.6;
+  midCol += uEggColor * eggLambert * eggAtten * 0.8;
 
-  // ── flagellum: a bright filament with a thin-film shimmer
-  vec3 tailCol = mix(vec3(0.14, 0.20, 0.36), vec3(0.55, 0.72, 1.0), fres);
-  tailCol *= 0.34 + 1.75 * key;
-  tailCol += uRimColor * pow(fres, 1.6) * 1.55;
-  tailCol += vec3(0.62, 0.85, 1.0) * pow(1.0 - abs(vCrest), 3.0) * 0.5;
-  tailCol += uEggColor * eggLambert * eggAtten * 0.5;
+  // ── flagellum: a warm filament that catches the light, with the crest
+  // glinting and the fast part of the stroke thinning out like a smear
+  vec3 tailCol = mix(vec3(0.22, 0.17, 0.12), vec3(0.88, 0.80, 0.66), fres);
+  tailCol *= 0.40 + 1.50 * key;
+  tailCol += uRimColor * pow(fres, 1.6) * 0.55;
+  tailCol += vec3(1.0, 0.90, 0.74) * pow(1.0 - abs(vCrest), 3.0) * 0.42;
+  tailCol += uEggColor * eggLambert * eggAtten * 0.95;
 
   vec3 col = (headCol * headness + midCol * (1.0 - headness - tailness) + tailCol * tailness) * vBright;
 
-  float alpha = mix(0.97, 0.80, tailness);
+  float alpha = mix(0.96, 0.74, tailness);
+  // the fastest part of the stroke reads as a smear rather than a wire
+  alpha *= mix(1.0, 0.66, abs(vSpeed) * tailness);
   alpha *= vFade * uOpacity * clamp(vBright * 1.2, 0.0, 1.0);
 
   float depth = length(vWorld - cameraPosition);
