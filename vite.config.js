@@ -7,7 +7,6 @@ export default defineConfig({
       input: {
         main: path.resolve(import.meta.dirname, 'index.html'),
         admin: path.resolve(import.meta.dirname, 'admin.html'),
-        student: path.resolve(import.meta.dirname, 'student.html'),
       },
     },
   },
