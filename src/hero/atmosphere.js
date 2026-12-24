@@ -121,7 +121,7 @@ export function createAtmosphere({ quality = 'desktop' } = {}) {
     uniforms: {
       uProgress: { value: 1 },
       uColor: { value: new THREE.Color(0xfff0d8) },
-      uIntensity: { value: 0.75 },
+      uIntensity: { value: 1.5 },
     },
     transparent: true,
     depthWrite: false,
@@ -162,8 +162,8 @@ export function createAtmosphere({ quality = 'desktop' } = {}) {
       for (const s of shafts) s.material.uniforms.uTime.value = time
       if (ringTime < 99) {
         ringTime += dt
-        const p1 = Math.min(1, ringTime / 1.15)
-        const p2 = Math.min(1, ringTime / 2.0)
+        const p1 = Math.min(1, ringTime / 0.62)
+        const p2 = Math.min(1, ringTime / 1.25)
         ring.material.uniforms.uProgress.value = p1
         ring2.material.uniforms.uProgress.value = p2
         if (p1 >= 1) ring.visible = false

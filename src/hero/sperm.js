@@ -342,7 +342,7 @@ export class SpermField {
       amp[i] = isHero ? 0.17 + rng() * 0.06 : 0.2 + rng() * 0.14
       fade[i] = 1
       tint[i] = 0.25 + rng() * 0.75
-      bright[i] = isHero ? 1.25 : isBokeh ? 0.45 : 0.5
+      bright[i] = i === 0 ? 1.45 : isHero ? 1.15 : isBokeh ? 0.45 : 0.5
 
       const agent = {
         pos: new THREE.Vector3(),
@@ -437,6 +437,28 @@ export class SpermField {
     ]
     const lane = lanes[index % lanes.length]
     agent.pos.set(lane[0] + (rng() - 0.5) * 0.5, lane[1] + (rng() - 0.5) * 0.4, lane[2])
+
+    // the subject: index 0 is the cell the viewer is meant to identify, so it
+    // holds station in the open gap in front of the cell and never wanders off.
+    // its escorts trail on the same path, smaller, so the hero reads as the
+    // front of a small group rather than a lone sprite.
+    if (index === 0) {
+      agent.stage = new THREE.Vector3(-0.72, -0.02, 0.66)
+      agent.scale = 1.45
+      agent.speed = 0.34
+      agent.pos.set(-0.20, -0.10, 0.70)
+    } else if (index === 1) {
+      agent.stage = new THREE.Vector3(-0.06, -0.24, 0.78)
+      agent.scale = 0.82
+      agent.speed = 0.30
+      agent.pos.set(0.42, -0.36, 0.84)
+    } else if (index === 2) {
+      agent.stage = new THREE.Vector3(0.30, 0.40, 0.92)
+      agent.scale = 0.66
+      agent.speed = 0.28
+      agent.pos.set(0.80, 0.30, 0.96)
+    }
+
     this.tmpDir.copy(this.eggCenter).sub(agent.pos).normalize()
     agent.vel.copy(this.tmpDir).multiplyScalar(agent.speed)
     agent.life = 0
@@ -524,11 +546,21 @@ export class SpermField {
         )
 
         const toEgg = tangent.copy(this.eggCenter).sub(a.pos)
+        const eggDist = toEgg.length()
+
+        if (a.stage) {
+          toEgg.set(
+            a.stage.x + Math.sin(time * 0.23 + a.wanderSeed) * 0.42,
+            a.stage.y + Math.cos(time * 0.19 + a.wanderSeed) * 0.26,
+            a.stage.z + Math.sin(time * 0.11 + a.wanderSeed) * 0.16,
+          ).sub(a.pos)
+        }
         const dist = toEgg.length()
         toEgg.normalize()
 
-        // pull toward the oocyte, strongest in the mid field
-        const pull = 0.85 * THREE.MathUtils.smoothstep(6.5 - dist, 0.0, 5.0)
+        // pull toward the oocyte, strongest in the mid field. staged cells are
+        // already where they belong, so they get no extra pull inward.
+        const pull = a.stage ? 1.9 : 0.85 * THREE.MathUtils.smoothstep(6.5 - dist, 0.0, 5.0)
 
         dir.copy(curl).multiplyScalar(1.0).addScaledVector(toEgg, pull)
 
@@ -548,7 +580,7 @@ export class SpermField {
         a.life += dt
 
         // absorbed by the membrane, or drifted out of the volume: respawn
-        if (dist < this.eggRadius * 1.22 || a.pos.length() > 26 || a.life > 26) {
+        if (eggDist < this.eggRadius * 1.22 || a.pos.length() > 26 || a.life > 26) {
           if (a.layer === 'hero') {
             a.life = 0
             this.seedHero(a, this.rng, this.agents.indexOf(a))

@@ -245,7 +245,7 @@ export function createHeroScene(container) {
   const timeline = {
     contact(force = false) {
       burst.trigger(contactPoint)
-      atmosphere.triggerShockwave(contactPoint, CONTACT_DIR, EGG_RADIUS * 2.2)
+      atmosphere.triggerShockwave(contactPoint, camera.position.clone().sub(contactPoint).normalize(), EGG_RADIUS * 1.02)
       burstProgress = 0
       if (force) burstProgress = 0
     },
@@ -276,6 +276,7 @@ export function createHeroScene(container) {
     oocyte.uniforms.uContactGlow.value = afterContact
       ? Math.min(1, (t - contactAt) * 3.2) * Math.exp(-(t - contactAt) * 0.8)
       : 0
+    oocyte.uniforms.uSpark.value = afterContact ? Math.exp(-(t - contactAt) * 4.2) : 0
     oocyte.uniforms.uReact.value = afterContact
       ? Math.min(1, (t - contactAt) * 2.4) * Math.exp(-Math.max(0, t - contactAt - 0.4) * 1.1)
       : 0
@@ -472,6 +473,17 @@ export function createHeroScene(container) {
 
   /* ── debug / capture hooks (used by the build verification pass) ──── */
   window.__heroDebug = {
+    heroInfo() {
+      const a = sperm.agents[0]
+      const v = a.pos.clone().project(camera)
+      const c = contactPoint.clone().project(camera)
+      const e = eggCenter.clone().project(camera)
+      return {
+        hero: { x: v.x, y: v.y, z: v.z, pos: a.pos.toArray(), scale: a.scale, layer: a.layer },
+        contact: { x: c.x, y: c.y },
+        egg: { x: e.x, y: e.y },
+      }
+    },
     get stats() {
       return { ...stats, tier: currentTier, quality, spermCount, pixelRatio: +pixelRatio.toFixed(2) }
     },
@@ -506,17 +518,37 @@ export function createHeroScene(container) {
       return elapsed
     },
     seek(t) {
-      // keep the previous seek as the crossing reference, so stepping through
-      // the cycle still fires the contact beat deterministically
-      const prevT = elapsed
-      elapsed = t
-      cycleT = t % CYCLE
-      prevCycleT = prevT < t && t - prevT < CYCLE ? prevT % CYCLE : cycleT - 0.001
-      applyCycle(cycleT, prevCycleT)
-      if (cycleT > TIMELINE.approachEnd && cycleT < TIMELINE.contactAt) {
-        sperm.startFertilisation(contactPoint, CONTACT_DIR, TIMELINE.travel)
+      // integrate the simulation forward in fixed sub-steps instead of jumping,
+      // so every capture is deterministic AND the cells have actually swum
+      const delta = t - elapsed
+      if (delta > 0 && delta < CYCLE) {
+        const h = 1 / 30
+        let left = delta
+        let guard = 0
+        while (left > 1e-4 && guard++ < 400) {
+          const d = Math.min(h, left)
+          elapsed += d
+          cycleT += d
+          if (cycleT >= CYCLE) cycleT -= CYCLE
+          applyCycle(cycleT, prevCycleT)
+          prevCycleT = cycleT
+          sperm.update(d, elapsed)
+          oocyte.update(elapsed)
+          motes.update(elapsed, pixelRatio)
+          backdrop.material.uniforms.uTime.value = elapsed
+          atmosphere.update(elapsed, d)
+          left -= d
+        }
+      } else {
+        elapsed = t
+        cycleT = t % CYCLE
+        prevCycleT = cycleT - 0.001
+        applyCycle(cycleT, prevCycleT)
       }
-      if (cycleT >= TIMELINE.contactAt) timeline.contact()
+      post.setFocus(camera.position.distanceTo(eggCenter) + Math.sin(elapsed * 0.32) * 0.06)
+      if (fxMode === 'none') renderer.render(scene, camera)
+      else post.render(elapsed)
+      return elapsed
     },
     setPointer(x, y) {
       pointer.tx = x

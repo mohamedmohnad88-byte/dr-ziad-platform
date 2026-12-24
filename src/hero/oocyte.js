@@ -23,6 +23,14 @@ void main() {
   float und = fbm2(dir * 2.4 + vec3(0.0, uTime * 0.05, uTime * 0.028));
   p += normal * (und * 0.030 + 0.012 * sin(dir.y * 5.0 + uTime * 0.6) + 0.008 * sin(dir.x * 7.3 - uTime * 0.4));
 
+  // two places where the membrane thins and pulls in, so the outline is
+  // broken and the cell stops reading as a perfect sphere
+  vec3 dentA = normalize(vec3(-0.38, 0.66, 0.65));
+  vec3 dentB = normalize(vec3(0.74, -0.56, 0.37));
+  float da = exp(-pow(acos(clamp(dot(dir, dentA), -1.0, 1.0)) * 5.2, 2.0));
+  float db = exp(-pow(acos(clamp(dot(dir, dentB), -1.0, 1.0)) * 6.4, 2.0));
+  p -= normal * (da * 0.055 + db * 0.038);
+
   // fertilisation ripple: a wave front travelling over the membrane
   float ang = acos(clamp(dot(dir, uContactDir), -1.0, 1.0));
   float front = uRipple * 2.9;
@@ -50,6 +58,7 @@ uniform vec3 uRimColor;
 uniform float uTime;
 uniform float uFlash;
 uniform float uContactGlow;
+uniform float uSpark;
 
 varying vec3 vObj;
 varying vec3 vWorld;
@@ -117,7 +126,14 @@ void main() {
   col += vec3(1.0, 0.86, 0.66) * uFlash * 0.05;
   col += vec3(1.0, 0.72, 0.45) * uContactGlow * exp(-vAng * 4.5) * 1.4;
 
-  gl_FragColor = vec4(col, 1.0);
+  // the spark: a tight, hot point at the point of contact, one beat long
+  col += vec3(1.0, 0.96, 0.88) * exp(-vAng * 26.0) * uSpark * 14.0;
+
+  // the shell is translucent: the rim lets the far side of the corona and the
+  // granules behind the cell read through it
+  float shell = pow(1.0 - ndv, 2.6);
+  float alpha = mix(0.94, 0.42, shell);
+  gl_FragColor = vec4(col, alpha);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }
@@ -302,6 +318,7 @@ export class Oocyte {
       uFlash: { value: 0 },
       uReact: { value: 0 },
       uContactGlow: { value: 0 },
+      uSpark: { value: 0 },
       uContactDir: { value: new THREE.Vector3(0, 0, 1) },
       uKeyDir: { value: new THREE.Vector3(0.74, 0.5, 0.44).normalize() },
       uRimDir: { value: new THREE.Vector3(-0.55, 0.3, -0.78).normalize() },
@@ -320,8 +337,11 @@ export class Oocyte {
       vertexShader: BODY_VERT,
       fragmentShader: BODY_FRAG,
       uniforms: this.uniforms,
+      transparent: true,
+      depthWrite: false,
     })
     this.body = new THREE.Mesh(bodyGeo, this.bodyMaterial)
+    this.body.renderOrder = 3
     this.group.add(this.body)
 
     this.nucleus = null

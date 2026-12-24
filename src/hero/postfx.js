@@ -75,8 +75,8 @@ export function createPostPipeline(renderer, scene, camera, { quality = 'desktop
   if (dof && quality !== 'mobile') {
     bokeh = new BokehPass(scene, camera, {
       focus: 8.0,
-      aperture: 0.0007,
-      maxblur: 0.0055,
+      aperture: 0.0005,
+      maxblur: 0.0045,
     })
     composer.addPass(bokeh)
   }
