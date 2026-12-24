@@ -1052,4 +1052,25 @@ function wireAdminLogin() {
   });
 }
 
+// A click that lands while the panel is still loading must say so instead of
+// vanishing: the panel's own buttons are only wired once the data is in, so
+// this capture-phase listener answers the click until then.
+function wireLoadingNotice() {
+  const panel = document.getElementById('admin-app');
+  if (!panel) return;
+  panel.addEventListener(
+    'click',
+    (event) => {
+      const button = event.target.closest('button');
+      if (!button) return;
+      if (app && !app.isGuest && dashboardStarted) return;
+      event.preventDefault();
+      event.stopPropagation();
+      showToast('الصفحة لسه بتحمّل بياناتك. استنى ثانية وجرّب تاني.', 'error');
+    },
+    true,
+  );
+}
+
 document.addEventListener('DOMContentLoaded', wireAdminLogin);
+document.addEventListener('DOMContentLoaded', wireLoadingNotice);
