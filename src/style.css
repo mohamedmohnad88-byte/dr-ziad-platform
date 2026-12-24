@@ -757,3 +757,38 @@ footer p:last-child {
     min-height: 100vh;
   }
 }
+
+/* Depth-displaced photographic hero. The still photograph is the fallback and
+   paints first; the canvas fades in only once the module is live. */
+.hero-depth {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.hero-depth picture,
+.hero-depth img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.hero-depth img {
+  object-fit: cover;
+  object-position: center;
+}
+
+.hero-depth canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 600ms ease;
+}
+
+.hero-depth.is-live canvas {
+  opacity: 1;
+}

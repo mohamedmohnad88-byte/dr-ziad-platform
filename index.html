@@ -31,6 +31,19 @@
         <!-- Hero Section: the stage gives the push-in one extra viewport of scroll -->
         <div class="hero-stage" data-hero-stage>
         <section class="hero" id="hero">
+          <div class="hero-depth" data-hero-depth aria-hidden="true">
+            <picture>
+              <source media="(max-width: 720px)" srcset="/assets/hero/hero-photo-mobile.webp" type="image/webp" />
+              <img
+                class="hero-depth-fallback"
+                src="/assets/hero/hero-photo-desktop.webp"
+                alt=""
+                aria-hidden="true"
+                decoding="async"
+                fetchpriority="high"
+              />
+            </picture>
+          </div>
           <div class="hero-particles" aria-hidden="true"></div>
 
           <div class="section-inner">

@@ -80,6 +80,28 @@ if (!reducedMotion) {
 
 // ── Hero particles (decorative, transform/opacity only) ──
 function initHeroParticles() {
+  // Depth-displaced photographic hero. The photograph above paints first and is
+  // the fallback; the module is only fetched when the hero is close to the
+  // viewport, and it does nothing at all without WebGL.
+  const depthHost = document.querySelector('[data-hero-depth]')
+  if (depthHost && 'IntersectionObserver' in window) {
+    const io = new IntersectionObserver((entries) => {
+      if (!entries.some((e) => e.isIntersecting)) return
+      io.disconnect()
+      import('./hero/depth-hero.js')
+        .then(({ createDepthHero }) => {
+          const hero = createDepthHero({
+            container: depthHost,
+            mobile: window.matchMedia('(max-width: 720px)').matches,
+            scrollEl: document.querySelector('.hero'),
+          })
+          if (hero) depthHost.classList.add('is-live')
+        })
+        .catch(() => {})
+    }, { rootMargin: '200px' })
+    io.observe(depthHost)
+  }
+
   const container = document.querySelector('.hero-particles')
   if (!container) return
   const COUNT = 16
