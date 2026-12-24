@@ -81,8 +81,8 @@ void main() {
 
   // dark-field look: a dense, dim interior with luminous granules and a
   // thin membrane that catches the light
-  vec3 dense = vec3(0.010, 0.0015, 0.0025);
-  vec3 body = vec3(0.185, 0.021, 0.018);
+  vec3 dense = vec3(0.052, 0.016, 0.007);
+  vec3 body = vec3(0.235, 0.072, 0.026);
   vec3 col = mix(body, dense, thickness * 1.15);
 
   // granular cytoplasm: bright grains sitting in dark voids. this is what
@@ -113,7 +113,9 @@ void main() {
   float bounce = clamp(dot(N, normalize(vec3(-uKeyDir.x, -0.15, -uKeyDir.z))), 0.0, 1.0) * 0.14;
   float rim = pow(clamp(dot(N, uRimDir), 0.0, 1.0), 2.4);
 
-  col *= 0.26 + 1.62 * key * term + bounce;
+  col *= 0.34 + 1.52 * key * term + bounce;
+  // honey: keep the shadow side a deep warm brown, never near-black
+  col += vec3(0.085, 0.030, 0.010) * (1.0 - term) * 0.9;
   col += uKeyColor * pow(key, 3.2) * 0.16 * (0.35 + 0.65 * thickness);
   col += uRimColor * rim * 0.42;
 
@@ -269,16 +271,18 @@ void main() {
   // never darker than the zona they sit on
   vec3 deep = mix(vec3(0.60, 0.31, 0.20), vec3(0.74, 0.44, 0.27), vTint);
   vec3 pale = vec3(1.0, 0.80, 0.60);
-  vec3 col = mix(pale * 0.72, deep, core * 0.75);
-  col *= 0.42 + 0.85 * key;
-  col += pale * pow(1.0 - ndv, 2.2) * 0.85;
+  vec3 col = mix(pale * 0.52, deep, core * 0.55);
+  col *= 0.30 + 0.62 * key;
+  // only the grazing rim light lifts them, everything else sinks toward the dark
+  col += pale * pow(1.0 - ndv, 2.6) * 0.42 * (0.35 + 0.65 * pow(rim, 1.6));
   col += uRimColor * pow(rim, 2.2) * 0.10;
   col += vec3(1.0, 0.82, 0.58) * vReact * 0.18;
 
   // translucency: the silhouette dissolves instead of ending on a hard rim
-  float alpha = mix(0.13, 0.58, core) * mix(0.82, 1.0, vTint);
-  alpha *= smoothstep(0.0, 0.22, ndv);
-  alpha *= 0.55 + 0.45 * (0.6 + 0.4 * key);
+  float alpha = mix(0.05, 0.30, core) * mix(0.80, 1.0, vTint);
+  // no sharp silhouette at this distance: the edge dissolves instead of ending
+  alpha *= smoothstep(0.0, 0.62, ndv);
+  alpha *= 0.42 + 0.40 * key;
 
   gl_FragColor = vec4(col, alpha);
   #include <tonemapping_fragment>
