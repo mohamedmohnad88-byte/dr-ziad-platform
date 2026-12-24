@@ -172,7 +172,7 @@ export function createHeroScene(container) {
   /* ── actors ───────────────────────────────────────────────────────── */
   // on the stacked mobile layout the cell has to sit higher, or it hides
   // behind the portrait and the copy
-  const mobileOffset = isMobile ? new THREE.Vector3(-1.35, 3.55, -1.4) : new THREE.Vector3()
+  const mobileOffset = isMobile ? new THREE.Vector3(-0.43, 1.03, -0.65) : new THREE.Vector3()
   const eggCenter = EGG_CENTER.clone().add(mobileOffset)
   const contactPoint = eggCenter.clone().addScaledVector(CONTACT_DIR, EGG_RADIUS)
 
