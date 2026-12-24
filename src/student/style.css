@@ -677,6 +677,21 @@ body.portal-open #three-container {
   cursor: default;
 }
 
+/* A lesson with a YouTube link shows the video's own thumbnail. */
+.lesson-card-visual.has-thumb {
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+.lesson-card-visual.has-thumb::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(11, 10, 18, 0.12) 0%, rgba(11, 10, 18, 0.62) 100%);
+  z-index: 1;
+}
+
 .play-overlay,
 .lock-overlay {
   position: absolute;
