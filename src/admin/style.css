@@ -639,3 +639,35 @@ main {
   outline: none;
   border-color: var(--admin-cyan);
 }
+
+/* The one-time credentials card */
+.cred-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.85rem 1rem;
+  margin-bottom: 0.6rem;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--admin-glass-border, rgba(255, 255, 255, 0.08));
+}
+.cred-label {
+  font-size: 0.85rem;
+  color: var(--admin-text-muted);
+}
+.cred-value {
+  font-size: 1.05rem;
+  letter-spacing: 0.06em;
+  color: var(--admin-cyan);
+}
+.admin-modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  justify-content: flex-start;
+  margin-top: 1rem;
+}
+
+/* .btn sets its own display, which beats the hidden attribute */
+.admin-modal-actions .btn[hidden] { display: none; }

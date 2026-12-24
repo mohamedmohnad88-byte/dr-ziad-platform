@@ -18,6 +18,19 @@ export function generatePin() {
   return String(Math.floor(Math.random() * 900000 + 100000));
 }
 
+// A password that survives being read aloud: three spoken syllables and three
+// digits, no letter pairs that sound alike on a phone call, nothing that needs
+// the shift key. About 28 bits, which is far more than a phone number and is
+// rate-limited by Firebase on top.
+export function generateReadablePassword() {
+  const consonants = 'bdfgklmnrstz'.split('');
+  const vowels = 'aeiou'.split('');
+  const pick = (list) => list[Math.floor(Math.random() * list.length)];
+  const syllable = () => pick(consonants) + pick(vowels);
+  const digits = String(Math.floor(Math.random() * 900) + 100);
+  return `${syllable()}-${syllable()}-${syllable()}-${digits}`;
+}
+
 export function generateRechargeCode() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let result = '';

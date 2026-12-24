@@ -191,17 +191,6 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
     }
 
-    // ─── Signed-out phone lookup ─────────────────────────────────────────
-    // DEPRECATED and being removed: it let anyone who knew a guardian phone
-    // number read that student's code, and the phone is also the password. It is
-    // left readable until the replacement sign-in ships so no student is locked
-    // out; nothing writes to it any more.
-    match /studentLookup/{phone} {
-      allow get: if true;
-      allow list: if false;
-      allow write: if isAdmin();
-    }
-
     // ─── Recharge codes ──────────────────────────────────────────────────
     match /rechargeCodes/{codeId} {
       allow get: if isAdmin() || signedIn();

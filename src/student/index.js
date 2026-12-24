@@ -3,7 +3,6 @@ import { initApp } from '../services/appCore.js';
 import {
   signInStudent,
   signOutCurrent,
-  lookupStudentByPhone,
   fetchRechargeCode,
   redeemRechargeCodeNow,
   describeAuthError,
@@ -27,10 +26,6 @@ const passwordInput = document.getElementById('student-password');
 const forgotToggle = document.getElementById('forgot-toggle');
 const forgotBack = document.getElementById('forgot-back');
 const forgotPanel = document.getElementById('forgot-panel');
-const forgotForm = document.getElementById('forgot-form');
-const forgotPhone = document.getElementById('forgot-phone');
-const forgotResult = document.getElementById('forgot-result');
-const forgotError = document.getElementById('forgot-error');
 const userNameEl = document.getElementById('user-name');
 const greetingNameEl = document.getElementById('greeting-name');
 const logoutBtn = document.getElementById('logout-btn');
@@ -193,15 +188,14 @@ loginForm?.addEventListener('submit', async (event) => {
   }
 });
 
-// ─── Forgot password (recover the student code by guardian phone) ────────
+// ─── Password help ───────────────────────────────────────────────────────
+// There is no phone lookup any more: the platform never hands out an account
+// because someone knows a phone number. Recovery goes through the doctor.
 function showForgotPanel() {
   loginForm.hidden = true;
   forgotPanel.hidden = false;
-  forgotError.hidden = true;
-  forgotResult.hidden = true;
-  forgotResult.innerHTML = '';
-  forgotPhone.value = '';
-  requestAnimationFrame(() => forgotPhone.focus());
+  loginError.hidden = true;
+  requestAnimationFrame(() => forgotBack?.focus());
 }
 
 function showLoginPanel() {
@@ -211,75 +205,8 @@ function showLoginPanel() {
   requestAnimationFrame(() => codeInput.focus());
 }
 
-function useRecoveredCode(code) {
-  codeInput.value = code;
-  passwordInput.value = '';
-  showLoginPanel();
-  requestAnimationFrame(() => passwordInput.focus());
-}
-
 forgotToggle?.addEventListener('click', showForgotPanel);
 forgotBack?.addEventListener('click', showLoginPanel);
-
-forgotForm?.addEventListener('submit', async (event) => {
-  event.preventDefault();
-  const phone = forgotPhone.value.trim();
-  forgotError.hidden = true;
-  forgotResult.hidden = true;
-  forgotResult.innerHTML = '';
-
-  if (phone.replace(/\D/g, '').length < 8) {
-    forgotError.textContent = 'اكتب رقم ولي الأمر كامل.';
-    forgotError.hidden = false;
-    return;
-  }
-
-  const matches = await lookupStudentByPhone(phone);
-
-  if (matches.length === 0) {
-    forgotError.textContent = 'مفيش طالب مسجّل بالرقم ده. راجع الرقم أو كلّم إدارة المنصة.';
-    forgotError.hidden = false;
-    return;
-  }
-
-  if (matches.length === 1) {
-    const [match] = matches;
-    forgotResult.innerHTML = `
-      <div class="recover-card">
-        <span class="recover-label">كود الطالب</span>
-        <strong class="recover-code">${match.code}</strong>
-        <p class="recover-name">${match.name}</p>
-        <p class="recover-hint">كلمة المرور هي نفس رقم ولي الأمر اللي كتبته.</p>
-        <button type="button" class="btn btn-primary btn-full" data-fill-code="${match.code}">دخول بالكود</button>
-      </div>`;
-    forgotResult.hidden = false;
-    return;
-  }
-
-  forgotResult.innerHTML = `
-    <div class="recover-card">
-      <span class="recover-label">الرقم مسجّل لأكثر من طالب</span>
-      <p class="recover-hint">اختار اسمك وهنحط كودك في خانة الدخول.</p>
-      <ul class="recover-list">
-        ${matches
-          .map(
-            (match) => `<li>
-              <span class="recover-name">${match.name}</span>
-              <button type="button" class="recover-pick" data-fill-code="${match.code}">${match.code}</button>
-            </li>`,
-          )
-          .join('')}
-      </ul>
-      <p class="recover-hint">كلمة المرور هي نفس رقم ولي الأمر اللي كتبته.</p>
-    </div>`;
-  forgotResult.hidden = false;
-});
-
-forgotResult?.addEventListener('click', (event) => {
-  const pick = event.target.closest('[data-fill-code]');
-  if (!pick) return;
-  useRecoveredCode(pick.dataset.fillCode);
-});
 
 logoutBtn?.addEventListener('click', async () => {
   sessionStorage.removeItem(PORTAL_FLAG);

@@ -9,6 +9,31 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="src/admin/style.css">
+  <!-- Shown once, right after a student is created. Deliberately not dismissible
+       by a backdrop click or Escape: this is the only time the password exists. -->
+  <div id="credentials-modal" class="admin-modal" hidden>
+    <div class="admin-modal-card">
+      <div class="admin-modal-head">
+        <h3>بيانات دخول الطالب</h3>
+      </div>
+      <p class="form-hint" id="cred-name"></p>
+      <div class="cred-row">
+        <span class="cred-label">كود الدخول</span>
+        <strong class="cred-value" id="cred-code" dir="ltr"></strong>
+      </div>
+      <div class="cred-row">
+        <span class="cred-label">كلمة المرور</span>
+        <strong class="cred-value" id="cred-password" dir="ltr"></strong>
+      </div>
+      <p class="form-hint" id="cred-note"></p>
+      <div class="admin-modal-actions">
+        <button type="button" class="btn btn-ghost" id="cred-copy">نسخ البيانات</button>
+        <button type="button" class="btn btn-ghost" id="cred-reset" hidden>إرسال رابط إعادة التعيين</button>
+        <button type="button" class="btn btn-primary" id="cred-close">قفل النافذة</button>
+      </div>
+    </div>
+  </div>
+
   <script type="module" src="src/admin/index.js"></script>
 </head>
 <body>
@@ -344,14 +369,19 @@
         </label>
 
         <label class="field">
+          <span>البريد الإلكتروني <em>(اختياري — لإعادة تعيين كلمة المرور)</em></span>
+          <input type="email" id="f-student-email" placeholder="student@example.com" autocomplete="email" dir="ltr">
+        </label>
+
+        <label class="field">
           <span>ملاحظات <em>(اختياري)</em></span>
           <input type="text" id="f-student-notes" placeholder="أي ملاحظات إدارية">
         </label>
 
         <p id="student-form-error" class="form-error" role="alert" hidden></p>
         <p class="form-hint">
-          كلمة مرور الطالب = رقم ولي الأمر. لو مفيش رقم ولي أمر، الطالب يدخل برقمه الشخصي.
-          الكود لازم يكون فريد، ومينفعش يتكرر مع طالب تاني.
+          المنصة بتولّد كلمة مرور للطالب وبتعرضها مرة واحدة بعد الحفظ، فانسخها أو اكتبها له.
+          رقم ولي الأمر للتواصل فقط، ومش كلمة مرور. الكود لازم يكون فريد.
         </p>
       </div>
 

@@ -78,9 +78,16 @@ export function signInStudent(code, password) {
   return signInWithEmailAndPassword(getFirebaseAuth(), studentEmail(code), password);
 }
 
-// Admin password recovery: Firebase emails a reset link to the admin address.
+// Password recovery: Firebase emails a reset link. Used for the admin and, now
+// that students have real addresses on file, for students too.
 export function sendAdminPasswordReset(email) {
   return sendPasswordResetEmail(getFirebaseAuth(), String(email).trim());
+}
+
+export function sendStudentPasswordReset(email) {
+  const address = String(email ?? '').trim();
+  if (!address) return Promise.reject(new Error('مفيش بريد إلكتروني مسجّل للطالب ده.'));
+  return sendPasswordResetEmail(getFirebaseAuth(), address);
 }
 
 export function signOutCurrent() {
@@ -108,39 +115,6 @@ export async function createStudentAccount({ code, password }) {
     return { uid, email };
   } finally {
     await deleteApp(secondary).catch(() => {});
-  }
-}
-
-// Keeps a student's password in step with the guardian phone after an admin edit.
-// Signs in as the student on a secondary app using the previous phone, then sets
-// the new one. Never touches the admin's own session.
-export async function syncStudentPassword({ code, previousPassword, nextPassword }) {
-  if (!previousPassword || !nextPassword || previousPassword === nextPassword) return false;
-
-  const secondary = initializeApp(firebaseConfig, `student-password-${Date.now()}`);
-  try {
-    const secondaryAuth = getAuth(secondary);
-    const credential = await signInWithEmailAndPassword(secondaryAuth, studentEmail(code), previousPassword);
-    await updatePassword(credential.user, nextPassword);
-    await signOut(secondaryAuth);
-    return true;
-  } finally {
-    await deleteApp(secondary).catch(() => {});
-  }
-}
-
-// Signed-out recovery: the phone the student types is already their password, so
-// the lookup document holds nothing but the code and the name.
-export async function lookupStudentByPhone(phone) {
-  const key = String(phone ?? '').replace(/[^\d]/g, '');
-  if (key.length < 8) return [];
-  try {
-    const snap = await getDoc(doc(getFirestoreDb(), 'studentLookup', key));
-    if (!snap.exists()) return [];
-    return Array.isArray(snap.data().entries) ? snap.data().entries : [];
-  } catch (error) {
-    console.error('[firebase] phone lookup failed', error);
-    return [];
   }
 }
 

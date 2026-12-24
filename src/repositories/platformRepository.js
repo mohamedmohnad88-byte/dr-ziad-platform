@@ -83,15 +83,14 @@ export class PlatformRepository {
     );
   }
 
-  // Single source of truth for the student password: the guardian's phone,
-  // falling back to the student's own number. Swapping to a generated password
-  // later means changing this function and where a new student is created.
+  // The guardian's number, falling back to the student's own. This is a contact
+  // field now: it is never a password and never authenticates anything.
   getStudentLoginPhone(student) {
     if (!student) return '';
     return normalizePhone(student.guardianPhone) || normalizePhone(student.phone) || '';
   }
 
-  createStudent({ id = null, name, code, guardianPhone = '', phone = '', notes = '', status = 'active' } = {}) {
+  createStudent({ id = null, name, code, guardianPhone = '', phone = '', email = '', notes = '', status = 'active' } = {}) {
     const normalizedCode = normalizeStudentCode(code);
     if (!normalizedCode) throw new StudentCodeRequiredError();
     if (this.isStudentCodeTaken(normalizedCode)) throw new StudentCodeTakenError();
@@ -104,6 +103,8 @@ export class PlatformRepository {
       name: name?.trim() || 'طالب جديد',
       guardianPhone: normalizePhone(guardianPhone),
       phone: normalizePhone(phone),
+      // Contact only, and the address Firebase sends a password reset to.
+      email: String(email ?? '').trim().toLowerCase(),
       notes: notes || '',
       status,
       joined: new Date().toISOString().split('T')[0],
@@ -132,6 +133,7 @@ export class PlatformRepository {
 
     if (safeUpdates.guardianPhone !== undefined) safeUpdates.guardianPhone = normalizePhone(safeUpdates.guardianPhone);
     if (safeUpdates.phone !== undefined) safeUpdates.phone = normalizePhone(safeUpdates.phone);
+    if (safeUpdates.email !== undefined) safeUpdates.email = String(safeUpdates.email ?? '').trim().toLowerCase();
 
     const updated = this.update('students', id, safeUpdates);
     return updated;

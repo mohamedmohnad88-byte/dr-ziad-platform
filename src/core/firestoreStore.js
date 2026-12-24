@@ -63,29 +63,6 @@ function emptyData() {
   };
 }
 
-// Phone → [{ studentId, name, code }]. This is the only thing a signed-out
-// visitor may read: holding the guardian phone is the password, so the phone
-// itself authorizes the lookup and nothing else is exposed.
-export function buildPhoneLookup(students = []) {
-  const map = new Map();
-  const add = (phone, entry) => {
-    const key = String(phone ?? '').replace(/[^\d]/g, '');
-    if (!key) return;
-    const entries = map.get(key) || [];
-    if (!entries.some((item) => item.studentId === entry.studentId)) entries.push(entry);
-    map.set(key, entries);
-  };
-
-  students.forEach((student) => {
-    if (student.status && student.status !== 'active') return;
-    const entry = { studentId: student.id, name: student.name || '', code: student.code || '' };
-    add(student.guardianPhone, entry);
-    add(student.phone, entry);
-  });
-
-  return map;
-}
-
 function byId(list) {
   const map = new Map();
   list.forEach((item) => map.set(String(item.id), JSON.stringify(item)));
@@ -369,18 +346,6 @@ export class FirestoreStore {
       } else {
         writes.push(() => setDoc(doc(this.db, 'wallets', studentId), JSON.parse(next)));
       }
-    });
-
-    // Keep the signed-out phone lookup in step with the students it indexes.
-    const prevLookup = buildPhoneLookup(before.students || []);
-    const nextLookup = buildPhoneLookup(after.students || []);
-    nextLookup.forEach((entries, phone) => {
-      if (JSON.stringify(prevLookup.get(phone) || null) !== JSON.stringify(entries)) {
-        writes.push(() => setDoc(doc(this.db, 'studentLookup', phone), { entries }));
-      }
-    });
-    prevLookup.forEach((_entries, phone) => {
-      if (!nextLookup.has(phone)) writes.push(() => deleteDoc(doc(this.db, 'studentLookup', phone)));
     });
 
     if (JSON.stringify(before.settings) !== JSON.stringify(after.settings)) {

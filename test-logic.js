@@ -3,6 +3,7 @@
 //
 //   node test-logic.js
 import { createMemoryRepository } from './src/repositories/platformRepository.js';
+import { generateReadablePassword } from './src/core/ids.js';
 import { PurchaseService } from './src/services/purchaseService.js';
 import { WalletService } from './src/services/walletService.js';
 import { AttendanceService } from './src/services/attendanceService.js';
@@ -104,6 +105,15 @@ async function runTests() {
       Math.abs(wallet.getBalance(student.id) - 39.45) < 0.001,
       'money math stays exact (50 - 10.55 = 39.45)',
     );
+
+    // The phone number is contact data now: the password is generated, readable
+    // and never derived from it.
+    const password = generateReadablePassword();
+    assert(/^([bdfgklmnrstz][aeiou]-){3}[0-9]{3}$/.test(password), `generated password is three syllables and three digits (${password})`);
+    assert(!/^[0-9]+$/.test(password), 'the generated password is never a phone number');
+    const withPhone = repo.createStudent({ name: 'طالب تليفون', code: 'TEST-0002', guardianPhone: '01000000000' });
+    assert(withPhone.guardianPhone === '01000000000', 'the guardian phone is stored as contact data');
+    assert(withPhone.password === undefined, 'no password is stored on the student record');
 
     await expectError(
       async () => {

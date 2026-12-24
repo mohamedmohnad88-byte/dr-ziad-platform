@@ -5,10 +5,12 @@ import {
   signInAdmin,
   signOutCurrent,
   sendAdminPasswordReset,
+  sendStudentPasswordReset,
   createStudentAccount,
-  syncStudentPassword,
   describeAuthError,
 } from '../core/firebase.js';
+import { generateReadablePassword } from '../core/ids.js';
+import { isValidEmail } from '../core/validation.js';
 
 let app = null;
 let dashboardStarted = false;
@@ -147,6 +149,7 @@ function refreshStudentsTable() {
         <div>${wallet.toFixed(2)} ج.م</div>
         <div class="student-actions">
           <button class="action-btn" data-action="edit-student" data-id="${s.id}">تعديل</button>
+          <button class="action-btn" data-action="student-credentials" data-id="${s.id}">بيانات الدخول</button>
           <button class="action-btn" data-action="toggle-student" data-id="${s.id}">${s.status === 'active' ? 'تعطيل' : 'تفعيل'}</button>
           <button class="action-btn" data-action="zero-balance" data-id="${s.id}">تصفير الرصيد</button>
           <button class="action-btn danger" data-action="delete-student" data-id="${s.id}">حذف</button>
@@ -190,6 +193,14 @@ function handleStudentAction(action, id) {
     }
   } else if (action === 'edit-student') {
     editStudent(student);
+  } else if (action === 'student-credentials') {
+    openCredentialsModal(student);
+  } else if (action === 'student-reset') {
+    if (!student.email) {
+      showToast('ضيف بريد إلكتروني للطالب الأول، علشان نقدر نبعتله رابط إعادة التعيين.', 'error');
+      return;
+    }
+    sendResetForStudent(id);
   }
 }
 
@@ -215,6 +226,7 @@ function openStudentModal(student = null) {
   studentFormEl('f-student-code').value = student?.code || '';
   studentFormEl('f-guardian-phone').value = student?.guardianPhone || '';
   studentFormEl('f-student-phone').value = student?.phone || '';
+  studentFormEl('f-student-email').value = student?.email || '';
   studentFormEl('f-student-notes').value = student?.notes || '';
   setStudentFormError('');
 
@@ -238,6 +250,7 @@ async function saveStudentForm(event) {
   const code = studentFormEl('f-student-code').value.trim();
   const guardianPhone = studentFormEl('f-guardian-phone').value.trim();
   const phone = studentFormEl('f-student-phone').value.trim();
+  const email = studentFormEl('f-student-email').value.trim();
   const notes = studentFormEl('f-student-notes').value.trim();
 
   if (!name) return setStudentFormError('اكتب اسم الطالب.');
@@ -246,7 +259,10 @@ async function saveStudentForm(event) {
     return setStudentFormError(`الكود "${code}" مستخدم بالفعل لطالب آخر. اختار كود تاني.`);
   }
   if (!guardianPhone && !phone) {
-    return setStudentFormError('لازم رقم ولي الأمر أو رقم الطالب، لأن كلمة المرور هي الرقم.');
+    return setStudentFormError('لازم رقم ولي الأمر أو رقم الطالب، للتواصل.');
+  }
+  if (email && !isValidEmail(email)) {
+    return setStudentFormError('البريد الإلكتروني مش مكتوب صح.');
   }
 
   const submitBtn = document.querySelector('#student-form button[type=submit]');
@@ -254,23 +270,22 @@ async function saveStudentForm(event) {
 
   try {
     if (editingStudentId) {
-      const previous = app.repo.getStudent(editingStudentId);
-      const previousPassword = app.repo.getStudentLoginPhone(previous);
-      app.repo.updateStudent(editingStudentId, { name, code, guardianPhone, phone, notes });
-      const nextPassword = app.repo.getStudentLoginPhone(app.repo.getStudent(editingStudentId));
-
-      if (previousPassword !== nextPassword) {
-        await syncStudentPassword({ code, previousPassword, nextPassword });
-      }
+      // The phone is contact data. Editing it must never change a password.
+      app.repo.updateStudent(editingStudentId, { name, code, guardianPhone, phone, email, notes });
       showToast('تم تحديث بيانات الطالب');
     } else {
-      // The one place the student password is decided: the guardian's phone,
-      // falling back to the student's own number. Change it here and in
-      // PlatformRepository.getStudentLoginPhone to move to generated passwords.
-      const password = app.repo.getStudentLoginPhone({ guardianPhone, phone });
+      // The one place a student password is decided: a readable one, generated
+      // here, handed to the student by the doctor, and never derived from the
+      // phone number.
+      const password = generateReadablePassword();
       const { uid } = await createStudentAccount({ code, password });
-      const student = app.repo.createStudent({ id: uid, name, code, guardianPhone, phone, notes });
-      showToast(`تم إضافة الطالب. كود الدخول: ${student.code} — كلمة المرور: ${app.repo.getStudentLoginPhone(student)}`);
+      const student = app.repo.createStudent({ id: uid, name, code, guardianPhone, phone, email, notes });
+      sessionPasswords.set(String(student.id), password);
+      closeStudentModal();
+      refreshStudentsTable();
+      refreshDashboard();
+      openCredentialsModal(student);
+      return;
     }
   } catch (err) {
     submitBtn.disabled = false;
@@ -286,6 +301,42 @@ async function saveStudentForm(event) {
 function addStudent() {
   if (!panelReady()) return;
   openStudentModal();
+}
+
+// ─── Student credentials (shown once) ────────────────────────────────────
+// The generated password exists in this browser's memory for the life of the
+// page and nowhere else. This modal is the only place the doctor can read it, so
+// it cannot be dismissed by a stray click or the Escape key.
+const sessionPasswords = new Map();
+
+function openCredentialsModal(student) {
+  const password = sessionPasswords.get(String(student.id));
+  document.getElementById('cred-name').textContent = student.name || '';
+  document.getElementById('cred-code').textContent = student.code || '—';
+  document.getElementById('cred-password').textContent = password || '—';
+  document.getElementById('cred-note').textContent = password
+    ? 'كلمة المرور دي مش هتظهر تاني بعد ما تقفل الصفحة. انسخها أو اكتبها للطالب دلوقتي.'
+    : 'كلمة المرور مش معروضة دلوقتي. لو الطالب نسيها، استخدم زر إرسال رابط إعادة التعيين.';
+  const resetBtn = document.getElementById('cred-reset');
+  resetBtn.dataset.id = student.id;
+  resetBtn.hidden = !student.email;
+  resetBtn.textContent = student.email ? `إرسال رابط إعادة التعيين إلى ${student.email}` : 'مفيش بريد مسجّل لإرسال رابط';
+  document.getElementById('credentials-modal').hidden = false;
+}
+
+function closeCredentialsModal() {
+  document.getElementById('credentials-modal').hidden = true;
+}
+
+async function sendResetForStudent(studentId) {
+  const student = app.repo.getStudent(studentId);
+  if (!student) return;
+  try {
+    await sendStudentPasswordReset(student.email);
+    showToast(`تم إرسال رابط إعادة التعيين إلى ${student.email}`);
+  } catch (error) {
+    showToast(error?.message || 'تعذر إرسال رابط إعادة التعيين.', 'error');
+  }
 }
 
 // ─── Recharge approvals ───────────────────────────────────────────────────
@@ -898,6 +949,21 @@ function startDashboard() {
   });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !document.getElementById('student-modal').hidden) closeStudentModal();
+  });
+  document.getElementById('cred-close').addEventListener('click', () => {
+    if (confirmAction('قفلت بيانات الدخول؟ كلمة المرور مش هتظهر تاني في الصفحة دي.')) closeCredentialsModal();
+  });
+  document.getElementById('cred-copy').addEventListener('click', async () => {
+    const text = `كود الدخول: ${document.getElementById('cred-code').textContent}\nكلمة المرور: ${document.getElementById('cred-password').textContent}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast('تم نسخ بيانات الدخول');
+    } catch {
+      showToast('النسخ مش شغال في المتصفح ده. اكتبهم من النافذة.', 'error');
+    }
+  });
+  document.getElementById('cred-reset').addEventListener('click', (e) => {
+    sendResetForStudent(e.currentTarget.dataset.id);
   });
   document.getElementById('students-table').addEventListener('click', (e) => {
     const btn = e.target.closest('button');

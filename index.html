@@ -143,7 +143,7 @@
                 <div class="auth-header">
                   <span class="auth-badge">دخول آمن</span>
                   <h2>تسجيل دخول الطالب</h2>
-                  <p>كود الطالب + رقم ولي الأمر</p>
+                  <p>كود الطالب + كلمة المرور</p>
                 </div>
 
                 <div class="form-group">
@@ -152,36 +152,26 @@
                 </div>
 
                 <div class="form-group">
-                  <label for="student-password">كلمة المرور <span class="label-hint">(رقم ولي الأمر)</span></label>
-                  <input type="tel" id="student-password" name="student-password" placeholder="01xxxxxxxxx" inputmode="numeric" autocomplete="tel" required>
+                  <label for="student-password">كلمة المرور</label>
+                  <input type="password" id="student-password" name="student-password" placeholder="كلمة المرور" autocomplete="current-password" required>
                 </div>
 
                 <button type="submit" class="btn btn-primary btn-full">دخول للبوابة</button>
                 <button type="button" class="link-btn" id="forgot-toggle">نسيت كلمة المرور؟</button>
                 <p id="login-error" class="error-text" role="alert" hidden></p>
-                <p class="portal-footnote">بيانات الدخول بتتحقق على هذا المتصفح فقط.</p>
+                <p class="portal-footnote">الدخول مؤمّن، وبياناتك محفوظة على حسابك في المنصة.</p>
               </form>
 
               <div id="forgot-panel" class="portal-card forgot-panel" hidden>
                 <button type="button" class="link-btn link-back" id="forgot-back">رجوع لتسجيل الدخول ←</button>
 
                 <div class="auth-header">
-                  <span class="auth-badge">استرجاع كود الطالب</span>
-                  <h2>نسيت كلمة المرور؟</h2>
-                  <p>اكتب رقم ولي الأمر المسجّل في المنصة، وهنجيبلك كود الطالب.</p>
+                  <span class="auth-badge">نسيت كلمة المرور؟</span>
+                  <h2>كلّم إدارة المنصة</h2>
+                  <p>الإدارة هي اللي بتحفظ كود الطالب وكلمة المرور. كلّم الدكتور أو المسؤول، وهو هيبعتلك رابط إعادة تعيين على بريدك، أو يديك كلمة مرور جديدة.</p>
                 </div>
 
-                <form id="forgot-form" novalidate>
-                  <div class="form-group">
-                    <label for="forgot-phone">رقم ولي الأمر</label>
-                    <input type="tel" id="forgot-phone" name="forgot-phone" placeholder="01xxxxxxxxx" inputmode="numeric" autocomplete="tel" required>
-                  </div>
-                  <button type="submit" class="btn btn-primary btn-full">استرجاع كود الطالب</button>
-                </form>
-
-                <div id="forgot-result" class="forgot-result" hidden></div>
-                <p id="forgot-error" class="error-text" role="alert" hidden></p>
-                <p class="portal-footnote">كلمة المرور هي نفس رقم ولي الأمر المسجّل.</p>
+                <p class="portal-footnote">مفيش استرجاع تلقائي، علشان محدش يقدر ياخد حسابك برقم تليفون.</p>
               </div>
             </div>
           </div>
