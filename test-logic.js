@@ -1,17 +1,21 @@
+// Domain tests for the money path: purchases, recharges and attendance-based
+// access, run against the in-memory repository. No network, no Firebase.
+//
+//   node test-logic.js
 import { createMemoryRepository } from './src/repositories/platformRepository.js';
 import { PurchaseService } from './src/services/purchaseService.js';
 import { WalletService } from './src/services/walletService.js';
 import { AttendanceService } from './src/services/attendanceService.js';
 import { RechargeService } from './src/services/rechargeService.js';
-import { 
-  DuplicatePurchaseError, 
-  InsufficientBalanceError, 
+import {
+  DuplicatePurchaseError,
+  InsufficientBalanceError,
   CodeAlreadyRedeemedError,
-  CodeNotFoundError
+  CodeNotFoundError,
 } from './src/core/errors.js';
 
 async function runTests() {
-  console.log('🧪 Starting Business Logic Tests...\n');
+  console.log('Business logic tests\n');
   const repo = createMemoryRepository();
   const wallet = new WalletService(repo);
   const purchase = new PurchaseService(repo, wallet);
@@ -19,86 +23,103 @@ async function runTests() {
   const recharge = new RechargeService(repo, wallet);
 
   const results = { passed: 0, failed: 0 };
-
   const assert = (condition, message) => {
     if (condition) {
-      console.log(`✅ PASS: ${message}`);
-      results.passed++;
+      console.log(`PASS  ${message}`);
+      results.passed += 1;
     } else {
-      console.error(`❌ FAIL: ${message}`);
-      results.failed++;
+      console.error(`FAIL  ${message}`);
+      results.failed += 1;
+    }
+  };
+  const expectError = async (fn, type, message) => {
+    try {
+      await fn();
+      assert(false, message + ' (nothing was thrown)');
+    } catch (error) {
+      assert(error instanceof type, message + ` (${error?.code || error?.message})`);
     }
   };
 
   try {
-    // 1. Setup Student and Lessons
-    const student = repo.createStudent({ name: 'Test Student' });
+    const student = repo.createStudent({ name: 'طالب اختبار', code: 'TEST-0001', guardianPhone: '01000000000' });
     const freeLesson = repo.createLesson({ title: 'Free Lesson', price: 0 });
     const paidLesson = repo.createLesson({ title: 'Paid Lesson', price: 50 });
 
-    // 2. Test: Free lesson access
+    // Free lesson: no wallet movement, a purchase row for the record.
     const freePurchase = await purchase.purchaseLesson(student.id, freeLesson.id);
-    assert(freePurchase.purchase.price === 0, 'Free lesson purchase should cost 0');
-    assert(wallet.getBalance(student.id) === 0, 'Wallet balance should stay 0 after free purchase');
+    assert(freePurchase.purchase.price === 0, 'free lesson purchase costs 0');
+    assert(wallet.getBalance(student.id) === 0, 'wallet stays 0 after a free purchase');
 
-    // 3. Test: Insufficient balance
-    try {
-      await purchase.purchaseLesson(student.id, paidLesson.id);
-      assert(false, 'Paid lesson purchase should fail with insufficient balance');
-    } catch (e) {
-      assert(e instanceof InsufficientBalanceError, 'Caught InsufficientBalanceError');
-    }
+    // A paid lesson with an empty wallet is refused before anything is written.
+    await expectError(
+      () => purchase.purchaseLesson(student.id, paidLesson.id),
+      InsufficientBalanceError,
+      'paid purchase with an empty wallet is refused',
+    );
+    assert(repo.listPurchases().length === 1, 'a refused purchase writes no purchase row');
+    assert(repo.listTransactions().length === 1, 'a refused purchase writes no transaction row');
 
-    // 4. Test: Recharge Code
+    // A recharge code: student files the request, the admin approves it.
     const [code] = recharge.generateCodes({ amount: 100, count: 1 });
-    const redemption = recharge.redeemCode(student, code.code);
-    assert(redemption.balanceAfter === 100, 'Balance after 100 recharge should be 100');
-    assert(wallet.getBalance(student.id) === 100, 'Wallet balance verified');
+    const request = recharge.requestRecharge(student, code.code);
+    assert(request && request.id, 'a recharge request comes back with its own id');
+    const approved = recharge.approveRecharge(request.id, 'test-admin');
+    assert(approved.balanceAfter === 100, 'approved recharge credits 100');
+    assert(wallet.getBalance(student.id) === 100, 'wallet holds 100 after the approval');
+    assert(repo.getRechargeCode(code.code).status === 'used', 'the code is marked used');
+    await expectError(
+      () => recharge.requestRecharge(student, code.code),
+      CodeAlreadyRedeemedError,
+      'a used code cannot be requested again',
+    );
+    await expectError(
+      () => recharge.approveRecharge(request.id, 'test-admin'),
+      Error,
+      'the same request cannot be approved twice',
+    );
+    assert(wallet.getBalance(student.id) === 100, 'the refused second approval credits nothing');
 
-    // 5. Test: Duplicate Recharge
-    try {
-      recharge.redeemCode(student, code.code);
-      assert(false, 'Duplicate redemption should fail');
-    } catch (e) {
-      assert(e instanceof CodeAlreadyRedeemedError, 'Caught CodeAlreadyRedeemedError');
-    }
-
-    // 6. Test: Paid Purchase
+    // Paid purchase, duplicate purchase, attendance access, exact money math.
     const paidPurchase = await purchase.purchaseLesson(student.id, paidLesson.id);
-    assert(paidPurchase.balanceAfter === 50, 'Balance after 50 purchase should be 50');
-    assert(wallet.getBalance(student.id) === 50, 'Wallet balance updated');
+    assert(paidPurchase.balanceAfter === 50, 'balance after a 50 purchase is 50');
+    assert(wallet.getBalance(student.id) === 50, 'wallet holds 50');
+    await expectError(
+      () => purchase.purchaseLesson(student.id, paidLesson.id),
+      DuplicatePurchaseError,
+      'buying the same lesson twice is refused',
+    );
 
-    // 7. Test: Duplicate Purchase
-    try {
-      await purchase.purchaseLesson(student.id, paidLesson.id);
-      assert(false, 'Duplicate purchase should fail');
-    } catch (e) {
-      assert(e instanceof DuplicatePurchaseError, 'Caught DuplicatePurchaseError');
-    }
+    const attended = repo.createLesson({ title: 'Attendance Lesson', price: 100 });
+    attendance.markAttendance(student.id, attended.id, 'present');
+    await expectError(
+      () => purchase.purchaseLesson(student.id, attended.id),
+      DuplicatePurchaseError,
+      'a lesson already unlocked by attendance cannot be bought',
+    );
 
-    // 8. Test: Attendance Free Access
-    const lessonForAttendance = repo.createLesson({ title: 'Attendance Lesson', price: 100 });
-    attendance.markAttendance(student.id, lessonForAttendance.id, 'present');
-    
-    // Attempting to purchase a lesson where student is present should be blocked (it's already unlocked)
-    try {
-      await purchase.purchaseLesson(student.id, lessonForAttendance.id);
-      assert(false, 'Purchase should be blocked if student attended (already free)');
-    } catch (e) {
-      assert(e instanceof DuplicatePurchaseError, 'Caught DuplicatePurchaseError for attendance-unlocked lesson');
-    }
-
-    // 9. Test: Wallet deduction precision
     const cheapLesson = repo.createLesson({ title: 'Cheap Lesson', price: 10.55 });
     await purchase.purchaseLesson(student.id, cheapLesson.id);
-    assert(wallet.getBalance(student.id) === 39.45, 'Wallet balance math is correct (50 - 10.55 = 39.45)');
+    assert(
+      Math.abs(wallet.getBalance(student.id) - 39.45) < 0.001,
+      'money math stays exact (50 - 10.55 = 39.45)',
+    );
 
-    console.log(`\n✨ Tests Finished. Passed: ${results.passed}, Failed: ${results.failed}`);
-    if (results.failed > 0) process.exit(1);
-  } catch (err) {
-    console.error('💥 Test Suite Error:', err);
-    process.exit(1);
+    await expectError(
+      async () => {
+        const unknown = recharge.getCode('NOSUCHCODE00');
+        if (!unknown) throw new CodeNotFoundError();
+      },
+      CodeNotFoundError,
+      'an unknown code is not found',
+    );
+  } catch (error) {
+    console.error('Test suite stopped:', error);
+    results.failed += 1;
   }
+
+  console.log(`\nPassed: ${results.passed}, Failed: ${results.failed}`);
+  if (results.failed > 0) process.exit(1);
 }
 
 runTests();

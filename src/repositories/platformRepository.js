@@ -21,9 +21,12 @@ export class PlatformRepository {
   }
 
   create(type, payload, { idPrefix, idField } = {}) {
-    return this.store.update((data) => {
-      const id = idField ? payload[idField] : generateId(idPrefix || type);
-      const record = { ...payload, [idField || 'id']: id };
+    // The id is decided before the update so the caller gets the record it just
+    // created. Returning the store's whole data object here is what made a
+    // recharge request look like it had no id.
+    const id = idField ? payload[idField] : generateId(idPrefix || type);
+    const record = { ...payload, [idField || 'id']: id };
+    this.store.update((data) => {
       data[type].push(record);
       if (idField && data.counters[idPrefix || type] !== undefined) {
         data.counters[idPrefix || type] += 1;
