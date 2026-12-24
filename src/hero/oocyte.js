@@ -98,6 +98,11 @@ void main() {
   col += vec3(0.34, 0.14, 0.05) * cloud * (0.30 + 0.70 * thickness);
   col += vec3(0.90, 0.60, 0.28) * g2 * 0.16;
   col += vec3(1.0, 0.74, 0.44) * g3 * 0.06;
+  // a deeper layer of granules that shifts with the view, so the cytoplasm has
+  // depth behind the surface grain instead of one flat plane of speckle
+  vec3 parallax = V * 0.09;
+  float deepGran = smoothstep(0.40, 0.80, fbm3(p * 6.2 + parallax + vec3(0.0, uTime * 0.012, 0.0)));
+  col += vec3(0.52, 0.20, 0.065) * deepGran * (0.30 + 0.70 * thickness) * 0.55;
   col *= 1.0 - voids * 0.52;
   col = mix(col, col * vec3(1.15, 0.62, 0.55), smoothstep(0.62, 0.98, coarse) * 0.45);
 
