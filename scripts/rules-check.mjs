@@ -122,6 +122,27 @@ try {
   ]), 200);
   check('paid content opens once it is bought', await request(STUDENT, 'lessonContent/lesson_a'), 200);
   check('another lesson stays closed', await request(STUDENT, 'lessonContent/lesson_b'), 403);
+  // ─── instant recharge: a code is the only way a student may add value ──
+  // This is the flow the student portal runs: claim the code, then credit the
+  // wallet with exactly the code's own amount, once.
+  await request('owner', 'rechargeCodes/CODE00000002', { method: 'PATCH', body: { fields: { code: S('CODE00000002'), amount: N(30), used: B(false), status: S('unused') } } });
+  await request('owner', 'rechargeCodes/CODE00000003', { method: 'PATCH', body: { fields: { code: S('CODE00000003'), amount: N(70), used: B(true), status: S('used'), usedBy: S(OTHER) } } });
+  // a partial update, exactly what tx.update() sends from the client
+  const claim = (codeId) => commit(STUDENT, [update(`rechargeCodes/${codeId}`,
+    { used: B(true), status: S('used'), usedBy: S(STUDENT), usedAt: S('2026-12-24T00:00:00.000Z') },
+    ['used', 'status', 'usedBy', 'usedAt'])]);
+  const credit = (balance, lastCode, redeemed) => commit(STUDENT, [update(`wallets/${STUDENT}`,
+    { balance: N(balance), lastCode: S(lastCode), redeemedCodes: { arrayValue: { values: redeemed.map((c) => S(c)) } } },
+    ['balance', 'lastCode', 'redeemedCodes'])]);
+
+  check('a student cannot credit a wallet before claiming a code', await credit(999, 'CODE00000002', ['CODE00000002']), 403);
+  check('a student claims an unused code', await claim('CODE00000002'), 200);
+  check('the claimed code credits exactly its own value', await credit(55, 'CODE00000002', ['CODE00000002']), 200);
+  check('the same code cannot be credited twice', await credit(85, 'CODE00000002', ['CODE00000002', 'CODE00000002']), 403);
+  check('a student cannot credit an amount of their choosing', await credit(999, 'CODE00000002', ['CODE00000002']), 403);
+  check('a student cannot credit a code someone else claimed', await credit(125, 'CODE00000003', ['CODE00000002', 'CODE00000003']), 403);
+  check('a student cannot claim a code already used by someone else', await claim('CODE00000003'), 403);
+
   check('the admin writes a lesson', await request(ADMIN, 'lessons/lesson_admin', { method: 'PATCH', body: { fields: { title: S('x'), price: N(0) } } }), 200);
   check('the admin credits a wallet', await request(ADMIN, `wallets/${OTHER}`, { method: 'PATCH', body: { fields: { balance: N(500) } } }), 200);
 } finally {
