@@ -31,6 +31,12 @@ export class WalletService {
     return this.repository.getWallet(studentId);
   }
 
+  // Zeroing is a balance change only: the redeemed-code ledger on the wallet is
+  // kept, otherwise a code already spent could be credited again.
+  zeroWallet(studentId) {
+    return this.repository.setWalletBalance(studentId, 0);
+  }
+
   getStudentTransactions(studentId) {
     return this.repository
       .listTransactions()

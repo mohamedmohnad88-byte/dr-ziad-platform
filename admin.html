@@ -227,6 +227,12 @@
         <h2 class="section-title">سجل المعاملات</h2>
         <div class="controls">
           <input type="text" placeholder="بحث برقم المعاملة أو الطالب..." class="search-input" id="transaction-search">
+          <select class="search-input" id="transaction-purge-type" aria-label="نوع المعاملات">
+            <option value="all">كل المعاملات</option>
+            <option value="recharge">معاملات الشحن</option>
+            <option value="purchase">معاملات الشراء</option>
+          </select>
+          <button class="action-btn danger" id="transaction-purge-btn">حذف المعاملات</button>
         </div>
         <div class="student-table">
           <div class="table-header">

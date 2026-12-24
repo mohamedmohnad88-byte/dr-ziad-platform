@@ -155,12 +155,26 @@ export class PlatformRepository {
 
   setWalletBalance(studentId, balance) {
     this.store.update((data) => {
+      // Merge, never replace: the wallet also carries the list of codes it has
+      // already redeemed, and losing that list would let a used code be credited
+      // a second time.
       data.wallets[studentId] = {
+        ...(data.wallets[studentId] || {}),
         balance: Number(balance) || 0,
         updatedAt: new Date().toISOString(),
       };
     });
     return this.getWallet(studentId);
+  }
+
+  deleteTransactions(ids = []) {
+    const targets = new Set(ids.map((id) => String(id)));
+    if (!targets.size) return 0;
+    const before = this.listTransactions().length;
+    this.store.update((data) => {
+      data.transactions = data.transactions.filter((t) => !targets.has(String(t.id)));
+    });
+    return before - this.listTransactions().length;
   }
 
   // ─── Lessons ─────────────────────────────────────────────

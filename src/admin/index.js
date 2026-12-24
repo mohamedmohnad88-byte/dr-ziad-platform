@@ -113,6 +113,7 @@ function refreshStudentsTable() {
         <div class="student-actions">
           <button class="action-btn" data-action="edit-student" data-id="${s.id}">تعديل</button>
           <button class="action-btn" data-action="toggle-student" data-id="${s.id}">${s.status === 'active' ? 'تعطيل' : 'تفعيل'}</button>
+          <button class="action-btn" data-action="zero-balance" data-id="${s.id}">تصفير الرصيد</button>
           <button class="action-btn danger" data-action="delete-student" data-id="${s.id}">حذف</button>
         </div>
       </div>`;
@@ -136,6 +137,22 @@ function handleStudentAction(action, id) {
     app.repo.updateStudent(id, { status: newStatus });
     showToast(`تم ${newStatus === 'active' ? 'تفعيل' : 'تعطيل'} الطالب`);
     refreshStudentsTable();
+  } else if (action === 'zero-balance') {
+    const current = app.wallet.getBalance(id);
+    if (current === 0) {
+      showToast('رصيد الطالب صفر بالفعل', 'error');
+      return;
+    }
+    if (
+      confirmAction(
+        `هل تريد تصفير رصيد "${student.name}"؟ الرصيد الحالي ${current.toFixed(2)} ج.م وهيتم تصفيره لصفر. المعاملات المسجلة مش هتتغير.`,
+      )
+    ) {
+      app.wallet.zeroWallet(id);
+      showToast('تم تصفير رصيد الطالب');
+      refreshStudentsTable();
+      refreshDashboard();
+    }
   } else if (action === 'edit-student') {
     editStudent(student);
   }
@@ -493,6 +510,32 @@ function generateRechargeCodes() {
   }
 }
 
+function purgeTransactions() {
+  const select = document.getElementById('transaction-purge-type');
+  const type = select ? select.value : 'all';
+  const label =
+    type === 'recharge' ? 'معاملات الشحن' : type === 'purchase' ? 'معاملات الشراء' : 'كل المعاملات';
+  const rows = app.repo.listTransactions().filter((t) => type === 'all' || t.type === type);
+
+  if (!rows.length) {
+    showToast(`مفيش ${label}`, 'error');
+    return;
+  }
+
+  if (
+    !confirmAction(
+      `هتحذف ${rows.length} من ${label} نهائياً. الرصيد مش هيتغير ومفيش رجوع بعد الحذف. متأكد؟`,
+    )
+  ) {
+    return;
+  }
+
+  const removed = app.repo.deleteTransactions(rows.map((t) => t.id));
+  showToast(`تم حذف ${removed} معاملة`);
+  refreshTransactionsTable();
+  refreshDashboard();
+}
+
 // ─── Transactions ─────────────────────────────────────────────────────────
 
 function refreshTransactionsTable() {
@@ -794,6 +837,7 @@ function startDashboard() {
 
   // Recharge
   document.getElementById('generate-recharge-btn').addEventListener('click', generateRechargeCodes);
+  document.getElementById('transaction-purge-btn').addEventListener('click', purgeTransactions);
   document.getElementById('pending-recharges-table').addEventListener('click', (e) => {
     const btn = e.target.closest('button');
     if (!btn) return;

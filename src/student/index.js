@@ -5,6 +5,7 @@ import {
   signOutCurrent,
   lookupStudentByPhone,
   fetchRechargeCode,
+  redeemRechargeCodeNow,
   describeAuthError,
 } from '../core/firebase.js';
 
@@ -480,13 +481,13 @@ rechargeBtn?.addEventListener('click', async () => {
 
   try {
     // The student's client never loads the codes collection, so the code they
-    // typed is read by id first.
+    // typed is read by id first, then credited straight away.
     if (!app.repo.getRechargeCode(code)) {
       const remote = await fetchRechargeCode(code);
       if (remote) app.repo.ingestRechargeCode(remote);
     }
-    app.recharge.requestRecharge(currentStudent, code);
-    rechargeMsg.textContent = 'تم إرسال طلب الشحن. الرصيد هيتضاف بعد موافقة الإدارة.';
+    const result = await redeemRechargeCodeNow(code);
+    rechargeMsg.textContent = `تم شحن رصيدك بـ ${result.amount} ج.م.`;
     rechargeMsg.className = 'message-text success';
     rechargeMsg.hidden = false;
     rechargeInput.value = '';

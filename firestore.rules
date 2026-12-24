@@ -22,6 +22,10 @@ service cloud.firestore {
         || request.resource.data[field] == resource.data[field];
     }
 
+    function codeDoc(codeId) {
+      return get(/databases/$(database)/documents/rechargeCodes/$(codeId)).data;
+    }
+
     // ─── Admins ──────────────────────────────────────────────────────────
     // Admin documents are created from the Firebase console, never by a client.
     match /admins/{uid} {
@@ -38,18 +42,40 @@ service cloud.firestore {
     }
 
     // ─── Wallets ─────────────────────────────────────────────────────────
-    // A student may only spend down: the balance can never go up from a client
-    // write, and never below zero. Credits come from the admin approving a
-    // recharge request.
+    // A student may spend down at any time, and may credit exactly one valid
+    // recharge code: the amount always comes from the code document, the code
+    // must already be marked used by that same student, and it can only be
+    // credited once because the wallet keeps the list of codes it redeemed.
     match /wallets/{studentId} {
       allow get: if isAdmin() || isSelf(studentId);
       allow list: if isAdmin();
-      allow create, delete: if isAdmin();
+      allow delete: if isAdmin();
+
       allow update: if isAdmin()
         || (isSelf(studentId)
             && request.resource.data.balance is number
             && request.resource.data.balance >= 0
-            && request.resource.data.balance <= resource.data.balance);
+            && (
+              request.resource.data.balance <= resource.data.get('balance', 0)
+              || (request.resource.data.lastCode is string
+                  && codeDoc(request.resource.data.lastCode).get('used', false) == true
+                  && codeDoc(request.resource.data.lastCode).get('usedBy', '') == request.auth.uid
+                  && request.resource.data.balance
+                     == resource.data.get('balance', 0) + codeDoc(request.resource.data.lastCode).amount
+                  && !(request.resource.data.lastCode in resource.data.get('redeemedCodes', []))
+                  && request.resource.data.redeemedCodes
+                     == resource.data.get('redeemedCodes', []).concat([request.resource.data.lastCode]))
+            ));
+
+      allow create: if isAdmin()
+        || (isSelf(studentId)
+            && request.resource.data.balance is number
+            && request.resource.data.balance >= 0
+            && request.resource.data.lastCode is string
+            && codeDoc(request.resource.data.lastCode).get('used', false) == true
+            && codeDoc(request.resource.data.lastCode).get('usedBy', '') == request.auth.uid
+            && request.resource.data.balance == codeDoc(request.resource.data.lastCode).amount
+            && request.resource.data.redeemedCodes == [request.resource.data.lastCode]);
     }
 
     // ─── Lessons and resources ───────────────────────────────────────────
@@ -110,11 +136,19 @@ service cloud.firestore {
     }
 
     // ─── Recharge codes ──────────────────────────────────────────────────
-    // A student may look up one unused code by its exact id, but never list them.
+    // A student may read one code by its exact id, and may claim it once: the
+    // only change they can make is moving it from unused to used by themselves.
     match /rechargeCodes/{codeId} {
-      allow get: if isAdmin() || (signedIn() && resource.data.used != true);
+      allow get: if isAdmin() || signedIn();
       allow list: if isAdmin();
-      allow write: if isAdmin();
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin()
+        || (signedIn()
+            && resource.data.get('used', false) != true
+            && request.resource.data.used == true
+            && request.resource.data.usedBy == request.auth.uid
+            && request.resource.data.diff(resource.data)
+                 .affectedKeys().hasOnly(['used', 'usedBy', 'usedAt', 'status']));
     }
 
     // ─── Recharge requests ───────────────────────────────────────────────
