@@ -506,9 +506,12 @@ export function createHeroScene(container) {
       return elapsed
     },
     seek(t) {
+      // keep the previous seek as the crossing reference, so stepping through
+      // the cycle still fires the contact beat deterministically
+      const prevT = elapsed
       elapsed = t
       cycleT = t % CYCLE
-      prevCycleT = cycleT - 0.001
+      prevCycleT = prevT < t && t - prevT < CYCLE ? prevT % CYCLE : cycleT - 0.001
       applyCycle(cycleT, prevCycleT)
       if (cycleT > TIMELINE.approachEnd && cycleT < TIMELINE.contactAt) {
         sperm.startFertilisation(contactPoint, CONTACT_DIR, TIMELINE.travel)
