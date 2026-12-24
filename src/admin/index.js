@@ -1,6 +1,6 @@
 import { initApp } from '../services/appCore.js';
 import { parseYouTubeId } from '../core/youtube.js';
-import { describeWriteError } from '../core/writeErrors.js';
+import { describeWriteError, describeRefusal } from '../core/writeErrors.js';
 import {
   signInAdmin,
   signOutCurrent,
@@ -378,7 +378,7 @@ function handleRechargeDecision(action, requestId) {
       showToast('تم رفض الطلب');
     }
   } catch (error) {
-    showToast(error.message || 'تعذر تنفيذ الطلب', 'error');
+    showToast(describeRefusal(error), 'error');
   }
 
   refreshPendingRecharges();
@@ -610,7 +610,7 @@ function generateRechargeCodes() {
   refreshPendingRecharges();
     refreshDashboard();
   } catch (err) {
-    showToast(err.message, 'error');
+    showToast(describeRefusal(err), 'error');
   }
 }
 

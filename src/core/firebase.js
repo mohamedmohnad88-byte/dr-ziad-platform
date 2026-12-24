@@ -140,6 +140,25 @@ export async function fetchRechargeCode(code) {
 // row commit together or not at all. The rules read the claim with getAfter, so
 // they can see the code as used in the same commit as the credit, and they refuse
 // a credit with no row, a row with no credit, and a claim with no credit.
+// Retries only what is worth retrying, and only once: a refusal that arrives
+// while another write to the same document is in flight, or a connection blip.
+// Everything else (a bad code, an expired one, no permission) is reported at once.
+const RETRYABLE = ['permission-denied', 'aborted', 'failed-precondition', 'unavailable', 'deadline-exceeded'];
+async function withRetry(run, attempts = 2) {
+  let lastError;
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      return await run();
+    } catch (error) {
+      lastError = error;
+      const code = String(error?.code || '');
+      if (attempt === attempts || !RETRYABLE.some((c) => code.includes(c))) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    }
+  }
+  throw lastError;
+}
+
 export async function redeemRechargeCodeNow(code) {
   const id = String(code ?? '').trim().toUpperCase();
   if (!id) throw new Error('اكتب كود الشحن الأول.');
@@ -157,7 +176,11 @@ export async function redeemRechargeCodeNow(code) {
   // row is written together, or none of it happens. A credit with no ledger row
   // is what made the wallet impossible to explain; a claim with no credit burned
   // the student's code.
-  const outcome = await runTransaction(db, async (tx) => {
+  // A redemption can be refused because another write to the same wallet was
+  // landing at the same instant, which is what a double tap looks like. The
+  // transaction is all-or-nothing, so trying once more cannot double-credit: a
+  // code that did land reads as already used on the second attempt.
+  const outcome = await withRetry(() => runTransaction(db, async (tx) => {
     const codeSnap = await tx.get(codeRef);
     if (!codeSnap.exists()) return { state: 'missing', amount: 0 };
     const codeData = codeSnap.data() || {};
@@ -205,7 +228,7 @@ export async function redeemRechargeCodeNow(code) {
       notes: 'شحن بكود',
     });
     return { state: 'credited', amount, balance: nextBalance };
-  });
+  }));
 
   if (outcome.state === 'missing') throw new Error('الكود غير صالح أو غير موجود.');
   if (outcome.state === 'used') throw new Error('الكود ده مستخدم قبل كده.');

@@ -11,3 +11,12 @@ export function describeWriteError(error) {
   if (code.includes('failed-precondition')) return 'العملية مش متسقة، جرّب تاني';
   return 'الخادم رفض الحفظ';
 }
+
+// The portal prints this instead of error.message. Our own errors are written in
+// Arabic and carry no code; anything with a code is the database refusing, and its
+// message can be a raw rules dump that means nothing to a student.
+export function describeRefusal(error) {
+  const message = String(error?.message || '');
+  if (!error?.code && /[\u0600-\u06FF]/.test(message)) return message;
+  return describeWriteError(error);
+}

@@ -50,20 +50,32 @@ service cloud.firestore {
       return isAdmin() || ownsPurchase(lessonId) || attendedLesson(lessonId);
     }
 
+    // Every helper below checks existence first. Reading `.data` off a document
+    // that is not there does not evaluate to false, it raises an evaluation error,
+    // and a rule that raises is a 403 the client cannot explain. A missing document
+    // should read as a value and let the rule say no.
     function lessonPrice(lessonId) {
-      return get(/databases/$(database)/documents/lessons/$(lessonId)).data.price;
+      return exists(/databases/$(database)/documents/lessons/$(lessonId))
+        ? get(/databases/$(database)/documents/lessons/$(lessonId)).data.price
+        : -1;
     }
 
     function walletBalance(uid) {
-      return get(/databases/$(database)/documents/wallets/$(uid)).data.get('balance', 0);
+      return exists(/databases/$(database)/documents/wallets/$(uid))
+        ? get(/databases/$(database)/documents/wallets/$(uid)).data.get('balance', 0)
+        : 0;
     }
 
     function walletBalanceAfter(uid) {
-      return getAfter(/databases/$(database)/documents/wallets/$(uid)).data.get('balance', 0);
+      return existsAfter(/databases/$(database)/documents/wallets/$(uid))
+        ? getAfter(/databases/$(database)/documents/wallets/$(uid)).data.get('balance', 0)
+        : 0;
     }
 
     function codeDoc(codeId) {
-      return get(/databases/$(database)/documents/rechargeCodes/$(codeId)).data;
+      return exists(/databases/$(database)/documents/rechargeCodes/$(codeId))
+        ? get(/databases/$(database)/documents/rechargeCodes/$(codeId)).data
+        : {};
     }
 
     // ─── Admins ──────────────────────────────────────────────────────────

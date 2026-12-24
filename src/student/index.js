@@ -8,7 +8,7 @@ import {
   describeAuthError,
 } from '../core/firebase.js';
 import { youtubeEmbedUrl } from '../core/youtube.js';
-import { describeWriteError } from '../core/writeErrors.js';
+import { describeWriteError, describeRefusal } from '../core/writeErrors.js';
 
 let app = null;
 
@@ -519,7 +519,7 @@ rechargeBtn?.addEventListener('click', async () => {
     renderPendingRecharges();
     renderDashboard();
   } catch (err) {
-    rechargeMsg.textContent = err.message;
+    rechargeMsg.textContent = describeRefusal(err);
     rechargeMsg.className = 'message-text error';
     rechargeMsg.hidden = false;
   }
