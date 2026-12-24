@@ -1,7 +1,13 @@
 import './style.css';
-import { getApp } from '../services/appCore.js';
+import { initApp } from '../services/appCore.js';
+import {
+  signInStudent,
+  signOutCurrent,
+  lookupStudentByPhone,
+  describeAuthError,
+} from '../core/firebase.js';
 
-const app = getApp();
+let app = null;
 
 let currentStudent = null;
 let currentSession = null;
@@ -82,33 +88,21 @@ function toast(message, tone = 'success') {
 }
 
 // ─── Session ─────────────────────────────────────────────────────────────
-function readSession() {
-  try {
-    const saved = localStorage.getItem(SESSION_KEY);
-    if (!saved) return null;
-    const session = JSON.parse(saved);
-    const student = app.auth.verifySession(session);
-    return student ? { student, session } : null;
-  } catch {
-    localStorage.removeItem(SESSION_KEY);
-    return null;
-  }
-}
+async function restoreSession() {
+  app = await initApp();
 
-function restoreSession() {
-  const restored = readSession();
-  if (!restored) {
-    localStorage.removeItem(SESSION_KEY);
-    return;
+  if (app.isStudent) {
+    const student = app.repo.getStudent(app.uid);
+    if (student) {
+      currentStudent = student;
+      // A refresh inside the portal keeps the portal open; a fresh visit starts on the landing page.
+      if (sessionStorage.getItem(PORTAL_FLAG) === '1') openPortal();
+      else showLoginCard();
+      return;
+    }
   }
-  currentStudent = restored.student;
-  currentSession = restored.session;
-  // A refresh inside the portal keeps the portal open; a fresh visit starts on the landing page.
-  if (sessionStorage.getItem(PORTAL_FLAG) === '1') {
-    openPortal();
-  } else {
-    showLoginCard();
-  }
+
+  showLoginCard();
 }
 
 // ─── View switching ──────────────────────────────────────────────────────
@@ -139,17 +133,15 @@ function exitToPortalSection() {
 }
 
 // ─── Auth ────────────────────────────────────────────────────────────────
-function onLoginSuccess(student, session) {
+function onLoginSuccess(student) {
   currentStudent = student;
-  currentSession = session;
-  localStorage.setItem(SESSION_KEY, JSON.stringify(session));
   loginError.hidden = true;
   loginForm.reset();
   openPortal();
   toast(`أهلاً ${student.name}`);
 }
 
-loginForm?.addEventListener('submit', (event) => {
+loginForm?.addEventListener('submit', async (event) => {
   event.preventDefault();
   const code = codeInput.value.trim();
   const password = passwordInput.value.trim();
@@ -160,15 +152,27 @@ loginForm?.addEventListener('submit', (event) => {
     return;
   }
 
+  const submitBtn = loginForm.querySelector('button[type=submit]');
+  submitBtn.disabled = true;
+
   try {
-    const session = app.auth.login(code, password);
-    const student = app.repo.getStudent(session.studentId);
-    onLoginSuccess(student, session);
+    await signInStudent(code, password);
+    app = await initApp({ force: true });
+    const student = app.repo.getStudent(app.uid);
+
+    if (!student) {
+      await signOutCurrent();
+      throw new Error('الحساب مالوش ملف طالب. كلّم إدارة المنصة.');
+    }
+
+    onLoginSuccess(student);
   } catch (err) {
-    loginError.textContent = err.message || 'تعذر تسجيل الدخول. تأكد من الكود ورقم ولي الأمر.';
+    loginError.textContent = err?.code ? describeAuthError(err) : err.message;
     loginError.hidden = false;
     passwordInput.value = '';
     passwordInput.focus();
+  } finally {
+    submitBtn.disabled = false;
   }
 });
 
@@ -200,7 +204,7 @@ function useRecoveredCode(code) {
 forgotToggle?.addEventListener('click', showForgotPanel);
 forgotBack?.addEventListener('click', showLoginPanel);
 
-forgotForm?.addEventListener('submit', (event) => {
+forgotForm?.addEventListener('submit', async (event) => {
   event.preventDefault();
   const phone = forgotPhone.value.trim();
   forgotError.hidden = true;
@@ -213,7 +217,7 @@ forgotForm?.addEventListener('submit', (event) => {
     return;
   }
 
-  const matches = app.auth.recoverByPhone(phone);
+  const matches = await lookupStudentByPhone(phone);
 
   if (matches.length === 0) {
     forgotError.textContent = 'مفيش طالب مسجّل بالرقم ده. راجع الرقم أو كلّم إدارة المنصة.';
@@ -260,9 +264,10 @@ forgotResult?.addEventListener('click', (event) => {
   useRecoveredCode(pick.dataset.fillCode);
 });
 
-logoutBtn?.addEventListener('click', () => {
-  localStorage.removeItem(SESSION_KEY);
+logoutBtn?.addEventListener('click', async () => {
   sessionStorage.removeItem(PORTAL_FLAG);
+  await signOutCurrent().catch(() => {});
+  app = await initApp({ force: true });
   currentStudent = null;
   currentSession = null;
   rechargeSection.hidden = true;
@@ -439,8 +444,29 @@ lessonModal?.addEventListener('click', (event) => {
 // ─── Wallet ──────────────────────────────────────────────────────────────
 showRechargeBtn?.addEventListener('click', () => {
   rechargeSection.hidden = !rechargeSection.hidden;
-  if (!rechargeSection.hidden) rechargeInput.focus();
+  if (!rechargeSection.hidden) {
+    rechargeInput.focus();
+    renderPendingRecharges();
+  }
 });
+
+function renderPendingRecharges() {
+  const container = document.getElementById('recharge-pending');
+  if (!container || !currentStudent) return;
+
+  const pending = app.repo
+    .getRechargesForStudent(currentStudent.id)
+    .filter((request) => request.status === 'pending');
+
+  container.innerHTML = pending.length
+    ? pending
+        .map(
+          (request) =>
+            `<div class="pending-recharge">طلب شحن ${request.amount} ج.م — بانتظار موافقة الإدارة</div>`,
+        )
+        .join('')
+    : '';
+}
 
 rechargeBtn?.addEventListener('click', () => {
   const code = rechargeInput.value.trim();
@@ -452,8 +478,8 @@ rechargeBtn?.addEventListener('click', () => {
   }
 
   try {
-    const result = app.recharge.redeemCode(currentStudent, code);
-    rechargeMsg.textContent = `تم الشحن بنجاح! رصيدك الجديد: ${result.balanceAfter} ج.م`;
+    app.recharge.requestRecharge(currentStudent, code);
+    rechargeMsg.textContent = 'تم إرسال طلب الشحن. الرصيد هيتضاف بعد موافقة الإدارة.';
     rechargeMsg.className = 'message-text success';
     rechargeMsg.hidden = false;
     rechargeInput.value = '';
@@ -491,4 +517,7 @@ document.querySelectorAll('[data-portal-entry]').forEach((el) => {
 });
 
 // ─── Boot ────────────────────────────────────────────────────────────────
-restoreSession();
+restoreSession().catch((error) => {
+  console.error('[portal] boot failed', error);
+  showLoginCard();
+});

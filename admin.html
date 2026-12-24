@@ -25,9 +25,34 @@
       <li><a href="#exams">الامتحانات</a></li>
       <li><a href="#settings">الإعدادات</a></li>
     </ul>
+    <button type="button" id="admin-logout-btn" class="admin-logout">خروج</button>
   </nav>
 
-  <main id="admin-app">
+  <!-- Admin sign-in -->
+  <div id="admin-login" class="admin-login">
+    <form id="admin-login-form" class="admin-login-card" novalidate>
+      <div class="admin-login-head">
+        <span class="admin-login-badge">لوحة الإدارة</span>
+        <h1>تسجيل دخول الإدارة</h1>
+        <p>الدخول بحساب الإدارة المسجّل في المنصة.</p>
+      </div>
+
+      <label class="field">
+        <span>البريد الإلكتروني</span>
+        <input type="email" id="admin-email" autocomplete="username" placeholder="admin@example.com" required>
+      </label>
+
+      <label class="field">
+        <span>كلمة المرور</span>
+        <input type="password" id="admin-password" autocomplete="current-password" placeholder="••••••••" required>
+      </label>
+
+      <p id="admin-login-error" class="form-error" role="alert" hidden></p>
+      <button type="submit" class="btn btn-primary admin-login-submit">دخول</button>
+    </form>
+  </div>
+
+  <main id="admin-app" hidden>
     <!-- Dashboard Section -->
     <section id="dashboard" class="dashboard">
       <div class="section-inner">
@@ -141,6 +166,21 @@
               <input type="number" id="recharge-count" value="1" min="1" max="20">
             </label>
             <button class="btn btn-primary" id="generate-recharge-btn">توليد الأكواد</button>
+          </div>
+        </div>
+
+        <div class="recharge-history">
+          <h3>طلبات شحن بانتظار الموافقة</h3>
+          <div class="student-table">
+            <div class="table-header">
+              <div>الطالب</div>
+              <div>الكود</div>
+              <div>المبلغ</div>
+              <div>الإجراءات</div>
+            </div>
+            <div class="table-body" id="pending-recharges-table">
+              <div class="empty-message">لا توجد طلبات شحن</div>
+            </div>
           </div>
         </div>
 

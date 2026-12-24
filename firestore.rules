@@ -1,0 +1,150 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ─── Helpers ─────────────────────────────────────────────────────────
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function isSelf(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function unchanged(field) {
+      return !(field in request.resource.data)
+        || request.resource.data[field] == resource.data[field];
+    }
+
+    // ─── Admins ──────────────────────────────────────────────────────────
+    // Admin documents are created from the Firebase console, never by a client.
+    match /admins/{uid} {
+      allow get: if isSelf(uid) || isAdmin();
+      allow list: if false;
+      allow write: if false;
+    }
+
+    // ─── Students ────────────────────────────────────────────────────────
+    match /students/{studentId} {
+      allow get: if isAdmin() || isSelf(studentId);
+      allow list: if isAdmin();
+      allow write: if isAdmin();
+    }
+
+    // ─── Wallets ─────────────────────────────────────────────────────────
+    // A student may only spend down: the balance can never go up from a client
+    // write, and never below zero. Credits come from the admin approving a
+    // recharge request.
+    match /wallets/{studentId} {
+      allow get: if isAdmin() || isSelf(studentId);
+      allow list: if isAdmin();
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin()
+        || (isSelf(studentId)
+            && request.resource.data.balance is number
+            && request.resource.data.balance >= 0
+            && request.resource.data.balance <= resource.data.balance);
+    }
+
+    // ─── Lessons and resources ───────────────────────────────────────────
+    match /lessons/{lessonId} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    match /resources/{resourceId} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    // ─── Announcements ───────────────────────────────────────────────────
+    match /announcements/{announcementId} {
+      allow get: if isAdmin() || (signedIn() && resource.data.published == true);
+      allow list: if isAdmin() || (signedIn() && resource.data.published == true);
+      allow write: if isAdmin();
+    }
+
+    // ─── Purchases ───────────────────────────────────────────────────────
+    match /purchases/{purchaseId} {
+      allow get: if isAdmin() || (signedIn() && resource.data.studentId == request.auth.uid);
+      allow list: if isAdmin() || (signedIn() && resource.data.studentId == request.auth.uid);
+      allow create: if isAdmin()
+        || (signedIn()
+            && request.resource.data.studentId == request.auth.uid
+            && request.resource.data.lessonId is string
+            && request.resource.data.amount is number);
+      allow update, delete: if isAdmin();
+    }
+
+    // ─── Attendance and transactions ─────────────────────────────────────
+    match /attendance/{attendanceId} {
+      allow get: if isAdmin() || (signedIn() && resource.data.studentId == request.auth.uid);
+      allow list: if isAdmin() || (signedIn() && resource.data.studentId == request.auth.uid);
+      allow write: if isAdmin();
+    }
+
+    match /transactions/{transactionId} {
+      allow get: if isAdmin() || (signedIn() && resource.data.studentId == request.auth.uid);
+      allow list: if isAdmin() || (signedIn() && resource.data.studentId == request.auth.uid);
+      allow create: if isAdmin()
+        || (signedIn()
+            && request.resource.data.studentId == request.auth.uid
+            && request.resource.data.amount is number);
+      allow update, delete: if isAdmin();
+    }
+
+    // ─── Signed-out phone lookup ─────────────────────────────────────────
+    // Contains only { studentId, name, code } keyed by the guardian/student
+    // phone, so a student who forgot the code can recover it by typing the phone
+    // that is already their password. No other field is ever stored here.
+    match /studentLookup/{phone} {
+      allow get: if true;
+      allow list: if false;
+      allow write: if isAdmin();
+    }
+
+    // ─── Recharge codes ──────────────────────────────────────────────────
+    // A student may look up one unused code by its exact id, but never list them.
+    match /rechargeCodes/{codeId} {
+      allow get: if isAdmin() || (signedIn() && resource.data.used != true);
+      allow list: if isAdmin();
+      allow write: if isAdmin();
+    }
+
+    // ─── Recharge requests ───────────────────────────────────────────────
+    // A student submits a request; only the admin can approve it, credit the
+    // wallet and mark the code used.
+    match /recharges/{requestId} {
+      allow get: if isAdmin() || (signedIn() && resource.data.studentId == request.auth.uid);
+      allow list: if isAdmin() || (signedIn() && resource.data.studentId == request.auth.uid);
+      allow create: if isAdmin()
+        || (signedIn()
+            && request.resource.data.studentId == request.auth.uid
+            && request.resource.data.status == 'pending'
+            && request.resource.data.code is string
+            && get(/databases/$(database)/documents/rechargeCodes/$(request.resource.data.code)).data.used != true);
+      allow update, delete: if isAdmin();
+    }
+
+    // ─── Exams, settings ─────────────────────────────────────────────────
+    match /exams/{examId} {
+      allow read, write: if isAdmin();
+    }
+
+    match /meta/{docId} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    // Everything else stays closed.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -488,3 +488,57 @@ main {
   color: #ff8080;
   font-size: 0.8rem;
 }
+
+/* ─── Admin sign-in ─────────────────────────────────────── */
+.admin-logout {
+  padding: 0.45rem 1.1rem;
+  border-radius: 100px;
+  border: 1px solid var(--admin-glass-border);
+  background: var(--admin-glass);
+  color: var(--admin-text);
+  font-family: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+  transition: border-color var(--admin-transition), color var(--admin-transition);
+}
+.admin-logout:hover { border-color: var(--admin-purple); color: var(--admin-cyan); }
+
+.admin-login {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem 1.25rem;
+}
+
+.admin-login[hidden] { display: none; }
+
+.admin-login-card {
+  width: 100%;
+  max-width: 420px;
+  padding: 2.25rem;
+  border-radius: 16px;
+  border: 1px solid var(--admin-glass-border);
+  background: linear-gradient(165deg, rgba(169,112,255,0.12), var(--admin-bg-mid) 45%);
+  box-shadow: 0 34px 80px -30px rgba(0,0,0,0.9);
+  display: grid;
+  gap: 0.95rem;
+}
+
+.admin-login-head { text-align: center; margin-bottom: 0.5rem; }
+
+.admin-login-badge {
+  display: inline-block;
+  font-size: 0.72rem;
+  letter-spacing: 0.1em;
+  color: var(--admin-cyan);
+  background: rgba(110,231,255,0.1);
+  border: 1px solid rgba(110,231,255,0.28);
+  border-radius: 100px;
+  padding: 0.22rem 0.8rem;
+  margin-bottom: 0.7rem;
+}
+
+.admin-login-head h1 { font-size: 1.3rem; font-weight: 700; margin: 0 0 0.3rem; }
+.admin-login-head p { margin: 0; font-size: 0.88rem; color: var(--admin-text-muted); }
+.admin-login-submit { justify-content: center; margin-top: 0.35rem; }

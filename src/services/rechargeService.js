@@ -35,50 +35,69 @@ export class RechargeService {
     return this.repository.getRechargeCode(code);
   }
 
-  redeemCode(student, codeInput) {
+  // Students no longer credit their own wallet: a client that could raise a balance
+  // would be a money hole. They file a request and the admin approves it.
+  requestRecharge(student, codeInput) {
     const code = this.repository.getRechargeCode(codeInput);
-    if (!code) {
-      throw new CodeNotFoundError();
-    }
 
-    if (code.status === 'used') {
-      const alreadyByThisStudent =
-        String(code.usedBy) === String(student.id) &&
-        this.repository
-          .listTransactions()
-          .some((t) => t.type === 'recharge' && t.code === code.code && String(t.studentId) === String(student.id));
-      if (alreadyByThisStudent) {
-        throw new CodeAlreadyRedeemedError('This code has already been redeemed for this student.');
-      }
-      throw new CodeAlreadyRedeemedError();
-    }
-
+    if (!code) throw new CodeNotFoundError();
+    if (code.status === 'used') throw new CodeAlreadyRedeemedError();
     if (code.status === 'expired' || (code.expiresAt && new Date(code.expiresAt) < new Date())) {
       throw new CodeExpiredError();
     }
 
-    const amount = normalizeMoney(code.amount);
-    const balanceBefore = this.wallet.getBalance(student.id);
-    const balanceAfter = this.wallet.creditWallet(student.id, amount);
+    const alreadyPending = this.repository
+      .getPendingRecharges()
+      .some((r) => String(r.studentId) === String(student.id) && r.code === code.code);
 
-    this.repository.markRechargeCodeUsed(code.code, student.id);
+    if (alreadyPending) {
+      throw new Error('الطلب ده مستني موافقة الإدارة بالفعل.');
+    }
+
+    return this.repository.createRechargeRequest({
+      studentId: student.id,
+      code: code.code,
+      amount: code.amount,
+    });
+  }
+
+  approveRecharge(requestId, decidedBy = 'admin') {
+    const request = this.repository.listRecharges().find((r) => String(r.id) === String(requestId));
+    if (!request || request.status !== 'pending') {
+      throw new Error('الطلب مش موجود أو تمت معالجته.');
+    }
+
+    const code = this.repository.getRechargeCode(request.code);
+    if (!code) throw new CodeNotFoundError();
+    if (code.status === 'used') throw new CodeAlreadyRedeemedError();
+
+    const amount = normalizeMoney(code.amount);
+    const balanceBefore = this.wallet.getBalance(request.studentId);
+    const balanceAfter = this.wallet.creditWallet(request.studentId, amount);
+
+    this.repository.markRechargeCodeUsed(code.code, request.studentId);
 
     const transaction = this.repository.createTransaction({
       type: 'recharge',
       amount,
-      studentId: student.id,
+      studentId: request.studentId,
       code: code.code,
       balanceAfter,
       reference: code.code,
-      notes: 'Recharge code redemption',
+      notes: 'Recharge code approved by admin',
     });
 
-    return {
-      transaction,
-      code: { ...code, status: 'used' },
-      balanceBefore,
-      balanceAfter,
-    };
+    this.repository.updateRechargeRequest(requestId, { status: 'approved', decidedBy });
+
+    return { transaction, balanceBefore, balanceAfter };
+  }
+
+  rejectRecharge(requestId, decidedBy = 'admin') {
+    const request = this.repository.listRecharges().find((r) => String(r.id) === String(requestId));
+    if (!request || request.status !== 'pending') {
+      throw new Error('الطلب مش موجود أو تمت معالجته.');
+    }
+    return this.repository.updateRechargeRequest(requestId, { status: 'rejected', decidedBy });
   }
 
   getRedemptionHistory(codeInput = null) {

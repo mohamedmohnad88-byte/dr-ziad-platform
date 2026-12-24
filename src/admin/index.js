@@ -1,6 +1,14 @@
-import { getApp } from '../services/appCore.js';
+import { initApp } from '../services/appCore.js';
+import {
+  signInAdmin,
+  signOutCurrent,
+  createStudentAccount,
+  syncStudentPassword,
+  describeAuthError,
+} from '../core/firebase.js';
 
-const app = getApp();
+let app = null;
+let dashboardStarted = false;
 
 // ─── Global state ─────────────────────────────────────────────────────────
 let selectedAttendanceLesson = null;
@@ -169,7 +177,7 @@ function closeStudentModal() {
   editingStudentId = null;
 }
 
-function saveStudentForm(event) {
+async function saveStudentForm(event) {
   event.preventDefault();
 
   const name = studentFormEl('f-student-name').value.trim();
@@ -187,18 +195,32 @@ function saveStudentForm(event) {
     return setStudentFormError('لازم رقم ولي الأمر أو رقم الطالب، لأن كلمة المرور هي الرقم.');
   }
 
+  const submitBtn = document.querySelector('#student-form button[type=submit]');
+  submitBtn.disabled = true;
+
   try {
     if (editingStudentId) {
+      const previous = app.repo.getStudent(editingStudentId);
+      const previousPassword = app.repo.getStudentLoginPhone(previous);
       app.repo.updateStudent(editingStudentId, { name, code, guardianPhone, phone, notes });
+      const nextPassword = app.repo.getStudentLoginPhone(app.repo.getStudent(editingStudentId));
+
+      if (previousPassword !== nextPassword) {
+        await syncStudentPassword({ code, previousPassword, nextPassword });
+      }
       showToast('تم تحديث بيانات الطالب');
     } else {
-      const student = app.repo.createStudent({ name, code, guardianPhone, phone, notes });
+      const password = guardianPhone || phone;
+      const { uid } = await createStudentAccount({ code, password });
+      const student = app.repo.createStudent({ id: uid, name, code, guardianPhone, phone, notes });
       showToast(`تم إضافة الطالب. كود الدخول: ${student.code} — كلمة المرور: ${app.repo.getStudentLoginPhone(student)}`);
     }
   } catch (err) {
-    return setStudentFormError(err.message || 'تعذر حفظ بيانات الطالب.');
+    submitBtn.disabled = false;
+    return setStudentFormError(err?.code ? describeAuthError(err) : err.message || 'تعذر حفظ بيانات الطالب.');
   }
 
+  submitBtn.disabled = false;
   closeStudentModal();
   refreshStudentsTable();
   refreshDashboard();
@@ -206,6 +228,53 @@ function saveStudentForm(event) {
 
 function addStudent() {
   openStudentModal();
+}
+
+// ─── Recharge approvals ───────────────────────────────────────────────────
+
+function refreshPendingRecharges() {
+  const container = document.getElementById('pending-recharges-table');
+  if (!container) return;
+
+  const pending = app.repo.getPendingRecharges();
+
+  if (!pending.length) {
+    container.innerHTML = '<div class="empty-message">لا توجد طلبات شحن</div>';
+    return;
+  }
+
+  container.innerHTML = pending
+    .map((request) => {
+      const student = app.repo.getStudent(request.studentId);
+      return `<div class="student-row">
+        <div>${student?.name || 'طالب محذوف'}</div>
+        <div class="student-code">${request.code}</div>
+        <div>${request.amount} ج.م</div>
+        <div class="student-actions">
+          <button class="action-btn" data-action="approve" data-id="${request.id}">موافقة</button>
+          <button class="action-btn danger" data-action="reject" data-id="${request.id}">رفض</button>
+        </div>
+      </div>`;
+    })
+    .join('');
+}
+
+function handleRechargeDecision(action, requestId) {
+  try {
+    if (action === 'approve') {
+      const result = app.recharge.approveRecharge(requestId, app.scope.email || 'admin');
+      showToast(`تم شحن المحفظة. الرصيد الجديد: ${result.balanceAfter} ج.م`);
+    } else if (action === 'reject') {
+      app.recharge.rejectRecharge(requestId, app.scope.email || 'admin');
+      showToast('تم رفض الطلب');
+    }
+  } catch (error) {
+    showToast(error.message || 'تعذر تنفيذ الطلب', 'error');
+  }
+
+  refreshPendingRecharges();
+  refreshRechargeTable();
+  refreshDashboard();
 }
 
 function editStudent(student) {
@@ -413,6 +482,7 @@ function generateRechargeCodes() {
     const codes = app.recharge.generateCodes({ amount, count });
     showToast(`تم توليد ${codes.length} كود شحن بنجاح`);
     refreshRechargeTable();
+  refreshPendingRecharges();
     refreshDashboard();
   } catch (err) {
     showToast(err.message, 'error');
@@ -646,6 +716,26 @@ function saveSettings() {
 // ─── Event Binding ────────────────────────────────────────────────────────
 
 document.addEventListener('DOMContentLoaded', () => {
+  boot().catch((error) => {
+    console.error('[admin] boot failed', error);
+    showAdminLogin('تعذر تحميل لوحة التحكم. راجع الاتصال وجرّب تاني.');
+  });
+});
+
+async function boot() {
+  app = await initApp();
+  if (!app.isAdmin) {
+    showAdminLogin();
+    return;
+  }
+  hideAdminLogin();
+  startDashboard();
+}
+
+function startDashboard() {
+  if (dashboardStarted) return;
+  dashboardStarted = true;
+
   refreshDashboard();
   refreshStudentsTable();
   refreshLessonsList();
@@ -697,6 +787,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Recharge
   document.getElementById('generate-recharge-btn').addEventListener('click', generateRechargeCodes);
+  document.getElementById('pending-recharges-table').addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    handleRechargeDecision(btn.dataset.action, btn.dataset.id);
+  });
 
   // Transactions
   document.getElementById('transaction-search').addEventListener('input', refreshTransactionsTable);
@@ -732,11 +827,64 @@ document.addEventListener('DOMContentLoaded', () => {
   // Settings
   document.getElementById('save-settings-btn').addEventListener('click', saveSettings);
 
-  // Global demo reset
-  window.resetDemoData = () => {
-    if (confirmAction('سيتم حذف جميع بيانات العرض من هذا المتصفح. هل أنت متأكد؟')) {
-      localStorage.removeItem('dr-ziad-demo-data-v1');
-      location.reload();
+}
+
+// ─── Admin sign-in ────────────────────────────────────────────────────────
+
+function showAdminLogin(message = '') {
+  const gate = document.getElementById('admin-login');
+  if (!gate) return;
+  gate.hidden = false;
+  document.getElementById('admin-app').hidden = true;
+  const errorEl = document.getElementById('admin-login-error');
+  errorEl.textContent = message;
+  errorEl.hidden = !message;
+}
+
+function hideAdminLogin() {
+  const gate = document.getElementById('admin-login');
+  if (gate) gate.hidden = true;
+  document.getElementById('admin-app').hidden = false;
+}
+
+function wireAdminLogin() {
+  const form = document.getElementById('admin-login-form');
+  if (!form) return;
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const email = document.getElementById('admin-email').value.trim();
+    const password = document.getElementById('admin-password').value;
+    const errorEl = document.getElementById('admin-login-error');
+    const submitBtn = form.querySelector('button[type=submit]');
+
+    errorEl.hidden = true;
+    submitBtn.disabled = true;
+
+    try {
+      await signInAdmin(email, password);
+      app = await initApp({ force: true });
+      if (!app.isAdmin) {
+        await signOutCurrent();
+        throw new Error('الحساب ده مش حساب إدارة.');
+      }
+      document.getElementById('admin-password').value = '';
+      hideAdminLogin();
+      startDashboard();
+    } catch (error) {
+      errorEl.textContent = error?.code ? describeAuthError(error) : error.message;
+      errorEl.hidden = false;
+    } finally {
+      submitBtn.disabled = false;
     }
-  };
-});
+  });
+
+  document.getElementById('admin-logout-btn')?.addEventListener('click', async () => {
+    await signOutCurrent().catch(() => {});
+    app = await initApp({ force: true });
+    dashboardStarted = false;
+    showAdminLogin();
+  });
+}
+
+document.addEventListener('DOMContentLoaded', wireAdminLogin);

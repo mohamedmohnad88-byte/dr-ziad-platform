@@ -12,6 +12,7 @@ function createDefaultData() {
     resources: [],
     announcements: [],
     exams: [],
+    recharges: [],
     settings: {
       platform: {
         name: 'منصة د. زياد محمود',

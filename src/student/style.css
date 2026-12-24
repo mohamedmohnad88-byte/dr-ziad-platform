@@ -1037,3 +1037,20 @@ body.portal-open #three-container {
 .footer-links a:hover {
   color: var(--cyan);
 }
+
+/* Pending recharge requests */
+.pending-recharge-list {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.pending-recharge {
+  font-size: 0.8rem;
+  line-height: 1.6;
+  color: var(--purple-soft);
+  background: rgba(169, 112, 255, 0.09);
+  border: 1px solid rgba(169, 112, 255, 0.25);
+  border-radius: var(--radius-md);
+  padding: 0.55rem 0.75rem;
+}

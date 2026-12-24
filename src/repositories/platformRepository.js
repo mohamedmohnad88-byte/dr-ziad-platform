@@ -86,13 +86,15 @@ export class PlatformRepository {
     return normalizePhone(student.guardianPhone) || normalizePhone(student.phone) || '';
   }
 
-  createStudent({ name, code, guardianPhone = '', phone = '', notes = '', status = 'active' } = {}) {
+  createStudent({ id = null, name, code, guardianPhone = '', phone = '', notes = '', status = 'active' } = {}) {
     const normalizedCode = normalizeStudentCode(code);
     if (!normalizedCode) throw new StudentCodeRequiredError();
     if (this.isStudentCodeTaken(normalizedCode)) throw new StudentCodeTakenError();
 
     const created = {
-      id: generateId('student'),
+      // The document id is the student's Firebase Auth uid, so the security rules
+      // can match a signed-in student to their own record.
+      id: id || generateId('student'),
       code: normalizedCode,
       name: name?.trim() || 'طالب جديد',
       guardianPhone: normalizePhone(guardianPhone),
@@ -388,6 +390,36 @@ export class PlatformRepository {
     const existed = this.getById('resources', id);
     this.remove('resources', id);
     return existed;
+  }
+
+  // ─── Recharge requests ────────────────────────────────────
+
+  createRechargeRequest({ studentId, code, amount }) {
+    return this.create('recharges', {
+      studentId,
+      code: String(code).trim().toUpperCase(),
+      amount: Number(amount) || 0,
+      status: 'pending',
+      createdAt: new Date().toISOString(),
+      decidedAt: null,
+      decidedBy: null,
+    });
+  }
+
+  listRecharges() {
+    return this.getAll('recharges');
+  }
+
+  getRechargesForStudent(studentId) {
+    return this.listRecharges().filter((r) => String(r.studentId) === String(studentId));
+  }
+
+  getPendingRecharges() {
+    return this.listRecharges().filter((r) => r.status === 'pending');
+  }
+
+  updateRechargeRequest(id, updates) {
+    return this.update('recharges', id, { ...updates, decidedAt: new Date().toISOString() });
   }
 
   // ─── Announcements ────────────────────────────────────────
