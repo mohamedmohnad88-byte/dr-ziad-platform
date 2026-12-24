@@ -360,6 +360,7 @@ function refreshLessonsList() {
           <p>${l.description}</p>
           <div class="lesson-meta">
             <span class="price">${l.price > 0 ? l.price + ' ج.م' : 'مجاني'}</span>
+            <span>${l.hasVideo ? 'فيديو' : 'بدون فيديو'}</span>
             <span class="status-badge ${l.status === 'available' ? 'available' : 'unavailable'}">${
               l.status === 'available' ? 'متاح' : 'غير متاح'
             }</span>

@@ -190,32 +190,81 @@ export class PlatformRepository {
     return this.getById('lessons', id);
   }
 
+  // A lesson is two documents. `lessons/{id}` is public metadata every signed-in
+  // student may read. `lessonContent/{id}` holds the video id, the mp4 and the
+  // attachments, and the security rules only let a student read it once they own
+  // the lesson. They are written here together so they cannot drift apart.
   createLesson(payload) {
+    const now = new Date().toISOString();
+    const media = payload.media || { youtubeId: '', mp4Url: '' };
     const lesson = {
       id: generateId('lesson'),
       title: payload.title || 'درس جديد',
       description: payload.description || '',
       price: Number(payload.price) || 0,
-      media: payload.media || { youtubeId: '', mp4Url: '' },
       status: payload.status || 'available',
-      publishedAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
+      thumbnail: payload.thumbnail || '',
+      hasVideo: Boolean(media.youtubeId || media.mp4Url),
+      publishedAt: now,
+      updatedAt: now,
+    };
+    const content = {
+      id: lesson.id,
+      lessonId: lesson.id,
+      media,
+      resources: [],
+      updatedAt: now,
     };
     this.store.update((data) => {
       data.lessons.push(lesson);
+      data.lessonContent.push(content);
     });
     return lesson;
   }
 
+  getLessonContent(lessonId) {
+    const id = String(lessonId);
+    return this.getAll('lessonContent').find((item) => String(item.id) === id) || null;
+  }
+
+  saveLessonContent(lessonId, updates = {}) {
+    const id = String(lessonId);
+    const now = new Date().toISOString();
+    this.store.update((data) => {
+      const existing = data.lessonContent.find((item) => String(item.id) === id);
+      if (existing) {
+        Object.assign(existing, updates, { id, lessonId: id, updatedAt: now });
+      } else {
+        data.lessonContent.push({
+          id,
+          lessonId: id,
+          media: { youtubeId: '', mp4Url: '' },
+          resources: [],
+          ...updates,
+          updatedAt: now,
+        });
+      }
+    });
+    return this.getLessonContent(id);
+  }
+
   updateLesson(id, updates) {
-    const lesson = this.update('lessons', id, { ...updates, updatedAt: new Date().toISOString() });
-    return lesson;
+    const patch = { ...updates, updatedAt: new Date().toISOString() };
+    if (updates.media) {
+      const media = updates.media;
+      delete patch.media;
+      patch.hasVideo = Boolean(media.youtubeId || media.mp4Url);
+      this.saveLessonContent(id, { media });
+    }
+    if (updates.thumbnail !== undefined) patch.thumbnail = updates.thumbnail;
+    return this.update('lessons', id, patch);
   }
 
   deleteLesson(id) {
     const existed = this.getById('lessons', id);
     this.remove('lessons', id);
     this.store.update((data) => {
+      data.lessonContent = data.lessonContent.filter((c) => String(c.id) !== String(id));
       data.attendance = data.attendance.filter((a) => String(a.lessonId) !== String(id));
       data.purchases = data.purchases.filter((p) => String(p.lessonId) !== String(id));
       data.resources = data.resources.filter((r) => String(r.lessonId) !== String(id));
@@ -263,7 +312,9 @@ export class PlatformRepository {
     }
 
     const record = {
-      id: generateId('attendance'),
+      // Keyed student+lesson: the security rules use this id to grant a student
+      // the lesson they were marked present at.
+      id: `${String(studentId)}_${String(lessonId)}`,
       studentId: String(studentId),
       lessonId: String(lessonId),
       status,
@@ -436,38 +487,59 @@ export class PlatformRepository {
 
   // ─── Resources ────────────────────────────────────────────
 
+  // Attachments are part of the paid content: they live in lessonContent so the
+  // rules can withhold them until the lesson is owned.
   listResources() {
-    return this.getAll('resources');
+    return this.getAll('lessonContent').flatMap((content) =>
+      (Array.isArray(content.resources) ? content.resources : []).map((resource) => ({
+        ...resource,
+        lessonId: String(content.id),
+      })),
+    );
   }
 
   getResourcesForLesson(lessonId) {
-    return this.listResources().filter((r) => String(r.lessonId) === String(lessonId));
+    const content = this.getLessonContent(lessonId);
+    return Array.isArray(content?.resources) ? content.resources : [];
   }
 
   createResource(payload) {
+    const lessonId = String(payload.lessonId || '');
+    if (!lessonId) return null;
+    const content = this.getLessonContent(lessonId);
     const resource = {
       id: generateId('resource'),
-      lessonId: String(payload.lessonId || ''),
       title: payload.title || 'مادة تعليمية',
       url: payload.url || '',
       type: payload.type || 'file',
       size: payload.size || '',
       uploadedAt: new Date().toISOString(),
     };
-    this.store.update((data) => {
-      data.resources.push(resource);
+    this.saveLessonContent(lessonId, {
+      resources: [...(content?.resources || []), resource],
     });
     return resource;
   }
 
   updateResource(id, updates) {
-    return this.update('resources', id, updates);
+    const target = this.listResources().find((item) => String(item.id) === String(id));
+    if (!target) return null;
+    const content = this.getLessonContent(target.lessonId);
+    const resources = (content?.resources || []).map((item) =>
+      String(item.id) === String(id) ? { ...item, ...updates } : item,
+    );
+    this.saveLessonContent(target.lessonId, { resources });
+    return resources.find((item) => String(item.id) === String(id)) || null;
   }
 
   deleteResource(id) {
-    const existed = this.getById('resources', id);
-    this.remove('resources', id);
-    return existed;
+    const target = this.listResources().find((item) => String(item.id) === String(id));
+    if (!target) return null;
+    const content = this.getLessonContent(target.lessonId);
+    this.saveLessonContent(target.lessonId, {
+      resources: (content?.resources || []).filter((item) => String(item.id) !== String(id)),
+    });
+    return target;
   }
 
   // ─── Recharge requests ────────────────────────────────────

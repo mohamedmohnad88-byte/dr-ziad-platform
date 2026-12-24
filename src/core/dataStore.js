@@ -4,6 +4,7 @@ function createDefaultData() {
   return {
     students: [],
     lessons: [],
+    lessonContent: [],
     attendance: [],
     wallets: {},
     rechargeCodes: [],

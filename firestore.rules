@@ -1,5 +1,17 @@
 rules_version = '2';
 
+// Dr Ziad platform security rules.
+//
+// The shape that makes these rules possible:
+//   purchases/{uid}_{lessonId}     one document per entitlement, so a single
+//                                  exists() answers "did this student pay?"
+//   attendance/{uid}_{lessonId}    same, for access earned by attending
+//   lessons/{lessonId}             public metadata only (title, price, status)
+//   lessonContent/{lessonId}       the paid content: video id, mp4, attachments
+//
+// Nothing that costs money lives in a document a student can read before they own
+// it, and no client can mint an entitlement without paying the lesson's price.
+
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -17,9 +29,37 @@ service cloud.firestore {
       return signedIn() && request.auth.uid == uid;
     }
 
-    function unchanged(field) {
-      return !(field in request.resource.data)
-        || request.resource.data[field] == resource.data[field];
+    function purchaseId(uid, lessonId) {
+      return uid + '_' + lessonId;
+    }
+
+    function ownsPurchase(lessonId) {
+      return signedIn()
+        && exists(/databases/$(database)/documents/purchases/$(purchaseId(request.auth.uid, lessonId)));
+    }
+
+    function attendedLesson(lessonId) {
+      return signedIn()
+        && exists(/databases/$(database)/documents/attendance/$(purchaseId(request.auth.uid, lessonId)))
+        && get(/databases/$(database)/documents/attendance/$(purchaseId(request.auth.uid, lessonId))).data.status == 'present';
+    }
+
+    // Paid content is readable by the admin, or by a student who bought the lesson
+    // or was marked present at it.
+    function entitled(lessonId) {
+      return isAdmin() || ownsPurchase(lessonId) || attendedLesson(lessonId);
+    }
+
+    function lessonPrice(lessonId) {
+      return get(/databases/$(database)/documents/lessons/$(lessonId)).data.price;
+    }
+
+    function walletBalance(uid) {
+      return get(/databases/$(database)/documents/wallets/$(uid)).data.get('balance', 0);
+    }
+
+    function walletBalanceAfter(uid) {
+      return getAfter(/databases/$(database)/documents/wallets/$(uid)).data.get('balance', 0);
     }
 
     function codeDoc(codeId) {
@@ -78,14 +118,18 @@ service cloud.firestore {
             && request.resource.data.redeemedCodes == [request.resource.data.lastCode]);
     }
 
-    // ─── Lessons and resources ───────────────────────────────────────────
+    // ─── Lessons: public metadata ────────────────────────────────────────
     match /lessons/{lessonId} {
       allow read: if signedIn();
       allow write: if isAdmin();
     }
 
-    match /resources/{resourceId} {
-      allow read: if signedIn();
+    // ─── Lesson content: the part that is paid for ───────────────────────
+    // The video id, the mp4 and the attachments live here, so a student who has
+    // not bought the lesson never receives them.
+    match /lessonContent/{lessonId} {
+      allow get: if entitled(lessonId);
+      allow list: if isAdmin();
       allow write: if isAdmin();
     }
 
@@ -96,7 +140,11 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
-    // ─── Purchases ───────────────────────────────────────────────────────
+    // ─── Purchases: the entitlement record ───────────────────────────────
+    // The document id is <uid>_<lessonId>, which is what lets the rules above
+    // answer an entitlement with one exists(). A student may create their own
+    // purchase only at the lesson's current price, and only if the wallet in the
+    // same transaction comes out exactly that much lighter.
     match /purchases/{purchaseId} {
       allow get: if isAdmin() || (signedIn() && resource.data.studentId == request.auth.uid);
       allow list: if isAdmin() || (signedIn() && resource.data.studentId == request.auth.uid);
@@ -104,31 +152,47 @@ service cloud.firestore {
         || (signedIn()
             && request.resource.data.studentId == request.auth.uid
             && request.resource.data.lessonId is string
-            && request.resource.data.amount is number);
+            && purchaseId == purchaseId(request.auth.uid, request.resource.data.lessonId)
+            && request.resource.data.amount is number
+            && request.resource.data.amount == lessonPrice(request.resource.data.lessonId)
+            && (request.resource.data.amount == 0
+                || walletBalanceAfter(request.auth.uid)
+                   == walletBalance(request.auth.uid) - request.resource.data.amount));
       allow update, delete: if isAdmin();
     }
 
-    // ─── Attendance and transactions ─────────────────────────────────────
+    // ─── Attendance ──────────────────────────────────────────────────────
+    // Keyed <uid>_<lessonId> so the content rules can grant access to a lesson a
+    // student was marked present at.
     match /attendance/{attendanceId} {
       allow get: if isAdmin() || (signedIn() && resource.data.studentId == request.auth.uid);
       allow list: if isAdmin() || (signedIn() && resource.data.studentId == request.auth.uid);
       allow write: if isAdmin();
     }
 
+    // ─── Transactions ────────────────────────────────────────────────────
+    // A student writes the purchase row for their own purchase in the same
+    // transaction as the wallet debit and the purchase document.
     match /transactions/{transactionId} {
       allow get: if isAdmin() || (signedIn() && resource.data.studentId == request.auth.uid);
       allow list: if isAdmin() || (signedIn() && resource.data.studentId == request.auth.uid);
       allow create: if isAdmin()
         || (signedIn()
             && request.resource.data.studentId == request.auth.uid
-            && request.resource.data.amount is number);
+            && request.resource.data.amount is number
+            && request.resource.data.amount >= 0
+            && (request.resource.data.type == 'purchase'
+                ? (request.resource.data.lessonId is string
+                   && request.resource.data.amount == lessonPrice(request.resource.data.lessonId))
+                : false));
       allow update, delete: if isAdmin();
     }
 
     // ─── Signed-out phone lookup ─────────────────────────────────────────
-    // Contains only { studentId, name, code } keyed by the guardian/student
-    // phone, so a student who forgot the code can recover it by typing the phone
-    // that is already their password. No other field is ever stored here.
+    // DEPRECATED and being removed: it let anyone who knew a guardian phone
+    // number read that student's code, and the phone is also the password. It is
+    // left readable until the replacement sign-in ships so no student is locked
+    // out; nothing writes to it any more.
     match /studentLookup/{phone} {
       allow get: if true;
       allow list: if false;
@@ -136,8 +200,6 @@ service cloud.firestore {
     }
 
     // ─── Recharge codes ──────────────────────────────────────────────────
-    // A student may read one code by its exact id, and may claim it once: the
-    // only change they can make is moving it from unused to used by themselves.
     match /rechargeCodes/{codeId} {
       allow get: if isAdmin() || signedIn();
       allow list: if isAdmin();
@@ -152,8 +214,6 @@ service cloud.firestore {
     }
 
     // ─── Recharge requests ───────────────────────────────────────────────
-    // A student submits a request; only the admin can approve it, credit the
-    // wallet and mark the code used.
     match /recharges/{requestId} {
       allow get: if isAdmin() || (signedIn() && resource.data.studentId == request.auth.uid);
       allow list: if isAdmin() || (signedIn() && resource.data.studentId == request.auth.uid);

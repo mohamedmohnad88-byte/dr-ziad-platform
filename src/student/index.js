@@ -91,6 +91,13 @@ function toast(message, tone = 'success') {
   }, 3200);
 }
 
+// Only https links are rendered as links or thumbnails, so an admin-typed value
+// can never become a javascript: URL in a student's browser.
+function safeUrl(value) {
+  const raw = String(value ?? '').trim();
+  return /^https:\/\//i.test(raw) ? raw : '';
+}
+
 // ─── Session ─────────────────────────────────────────────────────────────
 async function restoreSession() {
   app = await initApp();
@@ -340,9 +347,11 @@ function renderLessons(filter = 'all') {
   }
 
   lessonsGrid.innerHTML = filtered
-    .map(({ lesson, status, canAccess }) => `
+    .map(({ lesson, status, canAccess }) => {
+      const thumb = safeUrl(lesson.thumbnail);
+      return `
     <article class="lesson-card glass">
-      <div class="lesson-card-visual">
+      <div class="lesson-card-visual${thumb ? ' has-thumb' : ''}"${thumb ? ` style="background-image:url('${thumb}')"` : ''}>
         ${canAccess ? '<div class="play-overlay">▶</div>' : '<div class="lock-overlay">🔒</div>'}
       </div>
       <div class="lesson-card-body">
@@ -357,7 +366,8 @@ function renderLessons(filter = 'all') {
         </div>
       </div>
     </article>
-  `)
+  `;
+    })
     .join('');
 }
 
@@ -391,7 +401,7 @@ lessonsGrid?.addEventListener('click', async (event) => {
   const buyBtn = event.target.closest('.btn-buy');
 
   if (viewBtn) {
-    openLesson(viewBtn.dataset.id);
+    await openLesson(viewBtn.dataset.id);
   } else if (buyBtn) {
     await handlePurchase(buyBtn.dataset.id);
   }
@@ -447,7 +457,10 @@ function setPlayerNote(text) {
   details.prepend(note);
 }
 
-function openLesson(lessonId) {
+// The video id and the attachments are not in the public lesson document. They
+// are fetched here, and the database refuses the read unless this student owns
+// the lesson or was marked present at it.
+async function openLesson(lessonId) {
   const lesson = app.repo.getLesson(lessonId);
   if (!lesson) return;
   if (!app.lessonAccess.canAccess(currentStudent, lesson)) {
@@ -455,11 +468,22 @@ function openLesson(lessonId) {
     return;
   }
 
+  let content = null;
+  try {
+    content = await app.store.fetchDocument?.('lessonContent', lessonId);
+  } catch (error) {
+    console.error('[portal] lesson content refused', error);
+  }
+  if (!content) content = app.repo.getLessonContent(lessonId);
+
+  const media = content?.media || {};
+  const embed = media.youtubeId ? youtubeEmbedUrl(media.youtubeId) : '';
+  const mp4 = safeUrl(media.mp4Url);
+
   modalTitle.textContent = lesson.title;
   modalDesc.textContent = lesson.description;
 
-  if (lesson.media?.youtubeId) {
-    const embed = youtubeEmbedUrl(lesson.media.youtubeId);
+  if (embed) {
     playerContainer.innerHTML = `
       <div class="player-frame">
         <iframe src="${embed}" title="${lesson.title}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>
@@ -476,15 +500,26 @@ function openLesson(lessonId) {
         playerContainer.querySelector('iframe')?.requestFullscreen?.();
       }
     });
+  } else if (mp4) {
+    playerContainer.innerHTML = `<div class="player-frame"><video src="${mp4}" controls playsinline preload="metadata"></video></div>`;
+    setPlayerNote('');
   } else {
     playerContainer.innerHTML = '<div class="no-video">فيديو المحاضرة غير متاح حالياً</div>';
     setPlayerNote('');
   }
 
-  const resources = app.repo.getResourcesForLesson(lessonId);
+  const resources = Array.isArray(content?.resources) ? content.resources : [];
   resourcesList.innerHTML = resources.length === 0
     ? '<li>لا توجد مرفقات</li>'
-    : resources.map((r) => `<li><a href="${r.url}" target="_blank" rel="noopener">📄 ${r.title}</a></li>`).join('');
+    : resources
+        .map((resource) => {
+          const href = safeUrl(resource.url);
+          const label = `📄 ${resource.title || 'مرفق'}`;
+          return href
+            ? `<li><a href="${href}" target="_blank" rel="noopener">${label}</a></li>`
+            : `<li>${label}</li>`;
+        })
+        .join('');
 
   lessonModal.hidden = false;
   document.body.style.overflow = 'hidden';

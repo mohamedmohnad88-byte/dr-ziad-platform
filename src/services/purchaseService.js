@@ -59,7 +59,9 @@ export class PurchaseService {
     };
 
     const purchase = {
-      id: generateId('purchase'),
+      // The document id is the entitlement key the security rules check:
+      // purchases/{uid}_{lessonId}.
+      id: `${String(studentId)}_${String(lessonId)}`,
       studentId: String(studentId),
       lessonId: String(lessonId),
       price,

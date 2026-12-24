@@ -15,10 +15,10 @@ import {
 const DOC_COLLECTIONS = [
   'students',
   'lessons',
+  'lessonContent',
   'attendance',
   'purchases',
   'transactions',
-  'resources',
   'announcements',
   'exams',
   'recharges',
@@ -31,6 +31,7 @@ function emptyData() {
   return {
     students: [],
     lessons: [],
+    lessonContent: [],
     attendance: [],
     wallets: {},
     rechargeCodes: [],
@@ -141,7 +142,6 @@ export class FirestoreStore {
         this.subscribeCollection(name, where('studentId', '==', uid)),
       );
       this.subscribeCollection('lessons');
-      this.subscribeCollection('resources');
       this.subscribeCollection('announcements', where('published', '==', true));
     }
 

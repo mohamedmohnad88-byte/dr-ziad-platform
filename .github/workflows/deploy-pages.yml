@@ -25,6 +25,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - name: Firestore rules check
+        run: |
+          curl -sSLo /tmp/fse.jar https://storage.googleapis.com/firebase-preview-drop/emulator/cloud-firestore-emulator-v1.19.8.jar
+          FIRESTORE_EMULATOR_JAR=/tmp/fse.jar npm run check:rules
       - run: npm run build -- --base=/dr-ziad-platform/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
