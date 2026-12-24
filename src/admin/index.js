@@ -94,9 +94,11 @@ function refreshStudentsTable() {
   container.innerHTML = students
     .map((s) => {
       const wallet = app.wallet.getBalance(s.id);
+      const loginPhone = app.repo.getStudentLoginPhone(s);
       return `<div class="student-row">
         <div class="student-name">${s.name}</div>
         <div class="student-code">${s.code}</div>
+        <div class="student-phone">${loginPhone || '<span class="missing-phone">بدون رقم</span>'}</div>
         <div><span class="status-badge ${s.status}">${s.status === 'active' ? 'نشط' : 'غير نشط'}</span></div>
         <div>${wallet.toFixed(2)} ج.م</div>
         <div class="student-actions">
@@ -130,24 +132,84 @@ function handleStudentAction(action, id) {
   }
 }
 
-function editStudent(student) {
-  const name = promptInput('اسم الطالب', student.name);
-  if (name === undefined) return;
-  const phone = promptInput('رقم الهاتف', student.phone || '');
-  const notes = promptInput('ملاحظات', student.notes || '');
-  app.repo.updateStudent(student.id, { name, phone, notes });
-  showToast('تم تحديث بيانات الطالب');
+// ─── Student form (add / edit) ────────────────────────────────────────────
+
+let editingStudentId = null;
+
+function studentFormEl(id) {
+  return document.getElementById(id);
+}
+
+function setStudentFormError(message) {
+  const errorEl = studentFormEl('student-form-error');
+  errorEl.textContent = message || '';
+  errorEl.hidden = !message;
+}
+
+function openStudentModal(student = null) {
+  editingStudentId = student ? student.id : null;
+
+  studentFormEl('student-modal-title').textContent = student ? 'تعديل بيانات الطالب' : 'إضافة طالب جديد';
+  studentFormEl('f-student-name').value = student?.name || '';
+  studentFormEl('f-student-code').value = student?.code || '';
+  studentFormEl('f-guardian-phone').value = student?.guardianPhone || '';
+  studentFormEl('f-student-phone').value = student?.phone || '';
+  studentFormEl('f-student-notes').value = student?.notes || '';
+  setStudentFormError('');
+
+  const modal = studentFormEl('student-modal');
+  modal.hidden = false;
+  document.body.style.overflow = 'hidden';
+  requestAnimationFrame(() => studentFormEl('f-student-name').focus());
+}
+
+function closeStudentModal() {
+  studentFormEl('student-modal').hidden = true;
+  document.body.style.overflow = '';
+  editingStudentId = null;
+}
+
+function saveStudentForm(event) {
+  event.preventDefault();
+
+  const name = studentFormEl('f-student-name').value.trim();
+  const code = studentFormEl('f-student-code').value.trim();
+  const guardianPhone = studentFormEl('f-guardian-phone').value.trim();
+  const phone = studentFormEl('f-student-phone').value.trim();
+  const notes = studentFormEl('f-student-notes').value.trim();
+
+  if (!name) return setStudentFormError('اكتب اسم الطالب.');
+  if (!code) return setStudentFormError('اكتب كود الطالب.');
+  if (app.repo.isStudentCodeTaken(code, editingStudentId)) {
+    return setStudentFormError(`الكود "${code}" مستخدم بالفعل لطالب آخر. اختار كود تاني.`);
+  }
+  if (!guardianPhone && !phone) {
+    return setStudentFormError('لازم رقم ولي الأمر أو رقم الطالب، لأن كلمة المرور هي الرقم.');
+  }
+
+  try {
+    if (editingStudentId) {
+      app.repo.updateStudent(editingStudentId, { name, code, guardianPhone, phone, notes });
+      showToast('تم تحديث بيانات الطالب');
+    } else {
+      const student = app.repo.createStudent({ name, code, guardianPhone, phone, notes });
+      showToast(`تم إضافة الطالب. كود الدخول: ${student.code} — كلمة المرور: ${app.repo.getStudentLoginPhone(student)}`);
+    }
+  } catch (err) {
+    return setStudentFormError(err.message || 'تعذر حفظ بيانات الطالب.');
+  }
+
+  closeStudentModal();
   refreshStudentsTable();
+  refreshDashboard();
 }
 
 function addStudent() {
-  const name = promptInput('اسم الطالب');
-  if (!name) return;
-  const phone = promptInput('رقم الهاتف (اختياري)') || '';
-  const student = app.repo.createStudent({ name, phone });
-  showToast(`تم إنشاء الطالب. كود الدخول: ${student.code} — كلمة المرور: ${student.pin}`);
-  refreshStudentsTable();
-  refreshDashboard();
+  openStudentModal();
+}
+
+function editStudent(student) {
+  openStudentModal(student);
 }
 
 // ─── Lessons ──────────────────────────────────────────────────────────────
@@ -599,6 +661,13 @@ document.addEventListener('DOMContentLoaded', () => {
   // Dashboard
   document.getElementById('add-student-btn').addEventListener('click', addStudent);
   document.getElementById('student-search').addEventListener('input', refreshStudentsTable);
+  document.getElementById('student-form').addEventListener('submit', saveStudentForm);
+  document.getElementById('student-modal').addEventListener('click', (e) => {
+    if (e.target.id === 'student-modal' || e.target.closest('[data-close-modal]')) closeStudentModal();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !document.getElementById('student-modal').hidden) closeStudentModal();
+  });
   document.getElementById('students-table').addEventListener('click', (e) => {
     const btn = e.target.closest('button');
     if (!btn) return;
