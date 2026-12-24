@@ -544,3 +544,16 @@ main {
 .admin-login-submit { justify-content: center; margin-top: 0.35rem; }
 
 .admin-nav[hidden] { display: none; }
+
+.admin-login-link {
+  border: none;
+  background: none;
+  font-family: inherit;
+  font-size: 0.85rem;
+  color: var(--admin-purple);
+  cursor: pointer;
+  padding: 0.2rem;
+  justify-self: center;
+}
+.admin-login-link:hover { color: var(--admin-cyan); }
+.admin-login-card[hidden] { display: none; }

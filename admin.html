@@ -49,6 +49,25 @@
 
       <p id="admin-login-error" class="form-error" role="alert" hidden></p>
       <button type="submit" class="btn btn-primary admin-login-submit">دخول</button>
+      <button type="button" class="admin-login-link" id="admin-forgot-toggle">نسيت كلمة المرور؟</button>
+    </form>
+
+    <form id="admin-forgot-form" class="admin-login-card" novalidate hidden>
+      <div class="admin-login-head">
+        <span class="admin-login-badge">استرجاع كلمة المرور</span>
+        <h1>نسيت كلمة مرور الإدارة؟</h1>
+        <p>هنبعت رابط إعادة التعيين على بريد الإدارة المسجّل في المنصة.</p>
+      </div>
+
+      <label class="field">
+        <span>بريد الإدارة</span>
+        <input type="email" id="admin-forgot-email" autocomplete="username" placeholder="admin@example.com" required>
+      </label>
+
+      <p id="admin-forgot-message" class="form-hint" role="status" hidden></p>
+      <p id="admin-forgot-error" class="form-error" role="alert" hidden></p>
+      <button type="submit" class="btn btn-primary admin-login-submit">ابعت رابط إعادة التعيين</button>
+      <button type="button" class="admin-login-link" id="admin-forgot-back">رجوع لتسجيل الدخول</button>
     </form>
   </div>
 

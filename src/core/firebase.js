@@ -3,6 +3,7 @@ import {
   getAuth,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
+  sendPasswordResetEmail,
   signOut,
   onAuthStateChanged,
   updatePassword,
@@ -57,6 +58,11 @@ export function signInAdmin(email, password) {
 
 export function signInStudent(code, password) {
   return signInWithEmailAndPassword(getFirebaseAuth(), studentEmail(code), password);
+}
+
+// Admin password recovery: Firebase emails a reset link to the admin address.
+export function sendAdminPasswordReset(email) {
+  return sendPasswordResetEmail(getFirebaseAuth(), String(email).trim());
 }
 
 export function signOutCurrent() {

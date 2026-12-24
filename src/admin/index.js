@@ -2,6 +2,7 @@ import { initApp } from '../services/appCore.js';
 import {
   signInAdmin,
   signOutCurrent,
+  sendAdminPasswordReset,
   createStudentAccount,
   syncStudentPassword,
   describeAuthError,
@@ -878,6 +879,55 @@ function wireAdminLogin() {
       startDashboard();
     } catch (error) {
       errorEl.textContent = error?.code ? describeAuthError(error) : error.message;
+      errorEl.hidden = false;
+    } finally {
+      submitBtn.disabled = false;
+    }
+  });
+
+  // Forgot password: Firebase emails a reset link to the admin address.
+  const forgotForm = document.getElementById('admin-forgot-form');
+  const loginCard = document.getElementById('admin-login-form');
+
+  document.getElementById('admin-forgot-toggle')?.addEventListener('click', () => {
+    const typed = document.getElementById('admin-email').value.trim();
+    if (typed) document.getElementById('admin-forgot-email').value = typed;
+    loginCard.hidden = true;
+    forgotForm.hidden = false;
+    document.getElementById('admin-forgot-message').hidden = true;
+    document.getElementById('admin-forgot-error').hidden = true;
+    document.getElementById('admin-forgot-email').focus();
+  });
+
+  document.getElementById('admin-forgot-back')?.addEventListener('click', () => {
+    forgotForm.hidden = true;
+    loginCard.hidden = false;
+    document.getElementById('admin-email').focus();
+  });
+
+  forgotForm?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const email = document.getElementById('admin-forgot-email').value.trim();
+    const messageEl = document.getElementById('admin-forgot-message');
+    const errorEl = document.getElementById('admin-forgot-error');
+    const submitBtn = forgotForm.querySelector('button[type=submit]');
+
+    messageEl.hidden = true;
+    errorEl.hidden = true;
+
+    if (!email) {
+      errorEl.textContent = 'اكتب بريد الإدارة.';
+      errorEl.hidden = false;
+      return;
+    }
+
+    submitBtn.disabled = true;
+    try {
+      await sendAdminPasswordReset(email);
+      messageEl.textContent = 'لو البريد ده مسجّل عندنا، هيوصلك رابط إعادة التعيين في دقايق. راجع صندوق الوارد والسبام.';
+      messageEl.hidden = false;
+    } catch (error) {
+      errorEl.textContent = describeAuthError(error);
       errorEl.hidden = false;
     } finally {
       submitBtn.disabled = false;
