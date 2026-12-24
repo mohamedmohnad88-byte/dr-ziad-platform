@@ -59,3 +59,21 @@ export class LessonUnavailableError extends PlatformError {
     super(message, 'LESSON_UNAVAILABLE');
   }
 }
+
+export class StudentCodeTakenError extends PlatformError {
+  constructor(message = 'كود الطالب مستخدم بالفعل لطالب آخر') {
+    super(message, 'STUDENT_CODE_TAKEN');
+  }
+}
+
+export class StudentCodeRequiredError extends PlatformError {
+  constructor(message = 'لازم تكتب كود للطالب') {
+    super(message, 'STUDENT_CODE_REQUIRED');
+  }
+}
+
+export class MissingLoginPhoneError extends PlatformError {
+  constructor(message = 'الحساب ده مالوش رقم مسجل. كلم إدارة المنصة.') {
+    super(message, 'MISSING_LOGIN_PHONE');
+  }
+}
