@@ -303,12 +303,14 @@ export class FirestoreStore {
     return this.data;
   }
 
-  update(mutator) {
+  update(mutator, options = {}) {
     const before = structuredClone(this.data);
     const next = structuredClone(this.data);
     mutator(next);
     this.data = next;
-    this.pushDiff(before, next);
+    // A read-only cache insert (a code fetched by id) must not be written back:
+    // the student has no write access to that collection.
+    if (options.persist !== false) this.pushDiff(before, next);
     return this.data;
   }
 

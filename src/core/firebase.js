@@ -126,6 +126,21 @@ export async function lookupStudentByPhone(phone) {
   }
 }
 
+// A student reads exactly one recharge code by its id, because the rules never
+// let them list the collection.
+export async function fetchRechargeCode(code) {
+  const id = String(code ?? '').trim().toUpperCase();
+  if (!id) return null;
+  try {
+    const snap = await getDoc(doc(getFirestoreDb(), 'rechargeCodes', id));
+    if (!snap.exists()) return null;
+    return { id: snap.id, ...snap.data() };
+  } catch (error) {
+    console.error('[firebase] recharge code lookup failed', error);
+    return null;
+  }
+}
+
 export function describeAuthError(error) {
   const code = error?.code || '';
   if (code.includes('invalid-credential') || code.includes('wrong-password') || code.includes('user-not-found')) {

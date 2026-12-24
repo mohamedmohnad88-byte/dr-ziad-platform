@@ -270,15 +270,42 @@ export class PlatformRepository {
     return this.listRechargeCodes().find((c) => String(c.code).toUpperCase() === normalized) || null;
   }
 
+  // Students never load the whole rechargeCodes collection (the rules only let an
+  // admin list it), so a code they type is fetched on demand and merged into the
+  // local data before the request is filed.
+  ingestRechargeCode(record) {
+    if (!record || !record.code) return null;
+    const normalized = String(record.code).trim().toUpperCase();
+    this.store.update((data) => {
+      const existing = data.rechargeCodes.find(
+        (c) => String(c.code).toUpperCase() === normalized || String(c.id) === String(record.id),
+      );
+      if (existing) {
+        Object.assign(existing, record, { id: normalized, code: normalized });
+        return;
+      }
+      data.rechargeCodes.push({ ...record, id: normalized, code: normalized });
+    }, { persist: false });
+    return this.getRechargeCode(normalized);
+  }
+
   createRechargeCodes({ amount, count = 1, expiresAt = null, createdBy = 'admin' }) {
     const codes = [];
     this.store.update((data) => {
       for (let i = 0; i < count; i += 1) {
         const code = generateRechargeCode();
         const record = {
-          id: generateId('recharge'),
+          // The document id IS the code: a signed-in student may read one code by
+          // its exact id (see firestore.rules), and the recharge-request rule looks
+          // the code up by that same id. A random id here made every code
+          // unreachable for the student who was handed it.
+          id: code,
           code,
           amount: Number(amount) || 0,
+          // The deployed security rules test a boolean `used` field on the code
+          // document; keep it in step with `status` so a student's read and the
+          // recharge-request rule can both resolve the code.
+          used: false,
           status: 'unused',
           usedBy: null,
           usedAt: null,
@@ -300,6 +327,7 @@ export class PlatformRepository {
       const rec = data.rechargeCodes.find((c) => String(c.code).toUpperCase() === normalized);
       if (rec && rec.status !== 'used') {
         rec.status = 'used';
+        rec.used = true;
         rec.usedBy = String(studentId);
         rec.usedAt = now;
       }

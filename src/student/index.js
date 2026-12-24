@@ -4,6 +4,7 @@ import {
   signInStudent,
   signOutCurrent,
   lookupStudentByPhone,
+  fetchRechargeCode,
   describeAuthError,
 } from '../core/firebase.js';
 
@@ -468,7 +469,7 @@ function renderPendingRecharges() {
     : '';
 }
 
-rechargeBtn?.addEventListener('click', () => {
+rechargeBtn?.addEventListener('click', async () => {
   const code = rechargeInput.value.trim();
   if (!code) {
     rechargeMsg.textContent = 'اكتب كود الشحن الأول.';
@@ -478,11 +479,18 @@ rechargeBtn?.addEventListener('click', () => {
   }
 
   try {
+    // The student's client never loads the codes collection, so the code they
+    // typed is read by id first.
+    if (!app.repo.getRechargeCode(code)) {
+      const remote = await fetchRechargeCode(code);
+      if (remote) app.repo.ingestRechargeCode(remote);
+    }
     app.recharge.requestRecharge(currentStudent, code);
     rechargeMsg.textContent = 'تم إرسال طلب الشحن. الرصيد هيتضاف بعد موافقة الإدارة.';
     rechargeMsg.className = 'message-text success';
     rechargeMsg.hidden = false;
     rechargeInput.value = '';
+    renderPendingRecharges();
     renderDashboard();
   } catch (err) {
     rechargeMsg.textContent = err.message;
