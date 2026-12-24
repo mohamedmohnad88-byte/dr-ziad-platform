@@ -295,14 +295,24 @@ function renderLessons(filter = 'all') {
       const shortDescription =
         description.length > 70 ? `${description.slice(0, 70).trimEnd()}…` : description;
       const initial = escapeHtml((lesson.title || '؟').trim().charAt(0));
+      // A free lesson already says مجاني in the footer; a second badge saying the
+      // same thing is noise. The badge is for access states only.
+      const showBadge = status !== 'free';
+      // The play triangle means "there is a video behind this". With no video it
+      // means nothing, so it is not drawn.
+      const overlay = !canAccess
+        ? '<div class="lock-overlay">🔒</div>'
+        : lesson.hasVideo
+          ? '<div class="play-overlay">▶</div>'
+          : '';
       return `
     <article class="lesson-card glass">
       <div class="lesson-card-visual${thumb ? ' has-thumb' : ''}"${thumb ? ` style="background-image:url('${thumb}')"` : ''}>
         ${thumb ? '' : `<span class="lesson-card-initial">${initial}</span>`}
-        ${canAccess ? '<div class="play-overlay">▶</div>' : '<div class="lock-overlay">🔒</div>'}
+        ${overlay}
       </div>
       <div class="lesson-card-body">
-        <span class="badge ${status}">${getStatusLabel(status)}</span>
+        ${showBadge ? `<span class="badge ${status}">${getStatusLabel(status)}</span>` : ''}
         <h4>${title}</h4>
         ${shortDescription ? `<p>${escapeHtml(shortDescription)}</p>` : ''}
         <div class="lesson-card-footer">
