@@ -141,6 +141,7 @@ attribute float aSpeed;
 attribute float aAmp;
 attribute float aFade;
 attribute float aTint;
+attribute float aBright;
 
 uniform float uTime;
 
@@ -152,6 +153,7 @@ varying float vFade;
 varying float vTint;
 varying float vLocalZ;
 varying float vCrest;
+varying float vBright;
 
 const float TAIL_LEN = 0.81;
 
@@ -161,7 +163,7 @@ void main() {
 
   // ── flagellum: a travelling wave with a growing envelope, plus a second
   // harmonic so the whip has an asymmetric, biological S-curve
-  float k = 7.4;
+  float k = 5.4;
   float ph1 = t * k - beat * 3.05 + aPhase;
   float ph2 = t * k * 1.83 - beat * 4.12 + aPhase * 1.7 + 1.2;
   float w1 = sin(ph1);
@@ -211,6 +213,7 @@ void main() {
   vTint = aTint;
   vLocalZ = position.z;
   vCrest = w1 + 0.34 * w2;
+  vBright = aBright;
 
   gl_Position = projectionMatrix * viewMatrix * world;
 }
@@ -236,6 +239,7 @@ varying float vFade;
 varying float vTint;
 varying float vLocalZ;
 varying float vCrest;
+varying float vBright;
 
 void main() {
   vec3 N = normalize(vNormalW);
@@ -263,27 +267,27 @@ void main() {
   float z01 = clamp(vLocalZ / 0.078, -1.0, 1.0);
   float acro = smoothstep(0.18, 0.62, z01);
   vec3 headCol = mix(vec3(0.10, 0.13, 0.26), vec3(0.72, 0.82, 1.0), acro);
-  headCol *= 0.45 + 1.15 * key;
-  headCol += uRimColor * fres * 2.8;
+  headCol *= 0.18 + 1.5 * key;
+  headCol += uRimColor * fres * 3.2;
   headCol += uKeyColor * spec * 1.1;
   headCol += vec3(0.9, 0.95, 1.0) * exp(-pow((z01 - 0.16) * 12.0, 2.0)) * 0.30;
   headCol += uEggColor * eggLambert * eggAtten * 0.75;
 
   // ── midpiece: a dimmer, slightly warm band
   vec3 midCol = mix(vec3(0.16, 0.14, 0.22), vec3(0.55, 0.55, 0.7), key);
-  midCol += uRimColor * fres * 0.9 + uKeyColor * spec * 0.5;
+  midCol += uRimColor * fres * 1.4 + uKeyColor * spec * 0.7;
 
   // ── flagellum: a bright filament with a thin-film shimmer
   vec3 tailCol = mix(vec3(0.14, 0.20, 0.36), vec3(0.55, 0.72, 1.0), fres);
-  tailCol *= 0.7 + 1.2 * key;
+  tailCol *= 0.35 + 1.6 * key;
   tailCol += uRimColor * fres * 2.4;
   tailCol += vec3(0.62, 0.85, 1.0) * pow(1.0 - abs(vCrest), 2.0) * 1.1;
   tailCol += uEggColor * eggLambert * eggAtten * 0.5;
 
-  vec3 col = headCol * headness + midCol * (1.0 - headness - tailness) + tailCol * tailness;
+  vec3 col = (headCol * headness + midCol * (1.0 - headness - tailness) + tailCol * tailness) * vBright;
 
   float alpha = mix(0.97, 0.80, tailness);
-  alpha *= vFade * uOpacity;
+  alpha *= vFade * uOpacity * clamp(vBright * 1.2, 0.0, 1.0);
 
   float depth = length(vWorld - cameraPosition);
   float fog = 1.0 - exp(-uFogDensity * depth);
@@ -321,26 +325,39 @@ export class SpermField {
     const amp = new Float32Array(n)
     const fade = new Float32Array(n)
     const tint = new Float32Array(n)
+    const bright = new Float32Array(n)
+
+    // three depth layers: a texture swarm, a few hero cells the eye can read,
+    // and near-camera cells that live as bokeh
+    this.heroCount = Math.min(5, Math.max(3, Math.round(n * 0.03)))
+    this.bokehCount = quality === 'mobile' ? 1 : 3
 
     this.agents = []
     for (let i = 0; i < n; i++) {
+      const isHero = i < this.heroCount
+      const isBokeh = i >= this.heroCount && i < this.heroCount + this.bokehCount
+
       phase[i] = rng() * Math.PI * 2
-      speed[i] = 0.85 + rng() * 0.55
-      amp[i] = 0.2 + rng() * 0.14
+      speed[i] = isHero ? 0.6 + rng() * 0.2 : isBokeh ? 0.35 : 0.85 + rng() * 0.55
+      amp[i] = isHero ? 0.17 + rng() * 0.06 : 0.2 + rng() * 0.14
       fade[i] = 1
       tint[i] = 0.25 + rng() * 0.75
+      bright[i] = isHero ? 1.25 : isBokeh ? 0.45 : 0.5
 
       const agent = {
         pos: new THREE.Vector3(),
         vel: new THREE.Vector3(),
-        speed: 0.75 + rng() * 0.9,
-        scale: 0.20 + rng() * 0.26,
-        swirl: (rng() - 0.5) * 1.5,
-        curiosity: rng(),
+        speed: isHero ? 0.85 + rng() * 0.2 : isBokeh ? 0.12 : 0.75 + rng() * 0.9,
+        scale: isHero ? 0.5 + rng() * 0.16 : isBokeh ? 1.2 + rng() * 0.5 : 0.11 + rng() * 0.14,
+        swirl: (rng() - 0.5) * (isHero ? 0.5 : 1.5),
+        curiosity: isHero ? 0.15 : rng(),
         wanderSeed: rng() * 100,
+        layer: isHero ? 'hero' : isBokeh ? 'bokeh' : 'swarm',
         quat: new THREE.Quaternion(),
       }
-      this.spawn(agent, rng, true)
+      if (isBokeh) this.seedBokeh(agent, rng)
+      else if (isHero) this.seedHero(agent, rng, i)
+      else this.spawn(agent, rng, true)
       this.agents.push(agent)
     }
 
@@ -349,6 +366,7 @@ export class SpermField {
     geometry.setAttribute('aAmp', new THREE.InstancedBufferAttribute(amp, 1))
     geometry.setAttribute('aFade', new THREE.InstancedBufferAttribute(fade, 1))
     geometry.setAttribute('aTint', new THREE.InstancedBufferAttribute(tint, 1))
+    geometry.setAttribute('aBright', new THREE.InstancedBufferAttribute(bright, 1))
     this.fadeAttr = geometry.getAttribute('aFade')
 
     this.material = new THREE.ShaderMaterial({
@@ -359,7 +377,7 @@ export class SpermField {
       depthTest: true,
       uniforms: {
         uTime: { value: 0 },
-        uKeyDir: { value: new THREE.Vector3(0.45, 0.7, 0.55).normalize() },
+        uKeyDir: { value: new THREE.Vector3(0.78, 0.52, 0.35).normalize() },
         uRimDir: { value: new THREE.Vector3(-0.6, 0.35, -0.7).normalize() },
         uKeyColor: { value: new THREE.Color(0xffe6c8) },
         uRimColor: { value: new THREE.Color(0xa8e8ff) },
@@ -406,6 +424,29 @@ export class SpermField {
     this.tmpDir.copy(this.eggCenter).sub(agent.pos).normalize()
     agent.vel.copy(this.tmpDir).multiplyScalar(agent.speed)
     return agent
+  }
+
+  /** Hero cells: staged in the corridor the viewer can actually see. */
+  seedHero(agent, rng, index) {
+    const lanes = [
+      [1.35, 0.55, 1.15],
+      [2.6, 2.1, 0.2],
+      [1.9, -1.5, 0.9],
+      [3.1, 0.2, -0.4],
+      [0.9, 1.7, 1.6],
+    ]
+    const lane = lanes[index % lanes.length]
+    agent.pos.set(lane[0] + (rng() - 0.5) * 0.5, lane[1] + (rng() - 0.5) * 0.4, lane[2])
+    this.tmpDir.copy(this.eggCenter).sub(agent.pos).normalize()
+    agent.vel.copy(this.tmpDir).multiplyScalar(agent.speed)
+    agent.life = 0
+  }
+
+  /** Near-camera cells: slow, huge and out of focus. */
+  seedBokeh(agent, rng) {
+    agent.pos.set((rng() - 0.5) * 6.5, (rng() - 0.5) * 4.2, 5.2 + rng() * 1.4)
+    agent.vel.set((rng() - 0.5) * 0.12, (rng() - 0.5) * 0.1, -0.02)
+    agent.life = 0
   }
 
   /** A few cells cross between the camera and the subject: real bokeh depth. */
@@ -467,6 +508,10 @@ export class SpermField {
 
       if (i === 0 && this.chosen.active) {
         this.updateChosen(dt)
+      } else if (a.layer === 'bokeh') {
+        a.pos.addScaledVector(a.vel, dt)
+        a.pos.y += Math.sin(time * 0.3 + a.wanderSeed) * dt * 0.05
+        if (a.pos.x > 4.5 || a.pos.x < -4.5 || a.pos.z < 3.4) this.seedBokeh(a, this.rng)
       } else {
         const t = time * 0.055
         curl.copy(
@@ -504,7 +549,12 @@ export class SpermField {
 
         // absorbed by the membrane, or drifted out of the volume: respawn
         if (dist < this.eggRadius * 1.22 || a.pos.length() > 26 || a.life > 26) {
-          this.spawn(a)
+          if (a.layer === 'hero') {
+            a.life = 0
+            this.seedHero(a, this.rng, this.agents.indexOf(a))
+          } else {
+            this.spawn(a)
+          }
         }
       }
 

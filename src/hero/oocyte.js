@@ -21,7 +21,7 @@ void main() {
 
   // slow membrane undulation so the surface never looks like a perfect ball
   float und = fbm2(dir * 2.4 + vec3(0.0, uTime * 0.05, uTime * 0.028));
-  p += normal * (und * 0.016 + 0.006 * sin(dir.y * 5.0 + uTime * 0.6));
+  p += normal * (und * 0.030 + 0.012 * sin(dir.y * 5.0 + uTime * 0.6) + 0.008 * sin(dir.x * 7.3 - uTime * 0.4));
 
   // fertilisation ripple: a wave front travelling over the membrane
   float ang = acos(clamp(dot(dir, uContactDir), -1.0, 1.0));
@@ -72,19 +72,29 @@ void main() {
 
   // dark-field look: a dense, dim interior with luminous granules and a
   // thin membrane that catches the light
-  vec3 dense = vec3(0.022, 0.004, 0.007);
-  vec3 body = vec3(0.23, 0.042, 0.05);
-  vec3 col = mix(body, dense, thickness * 1.05);
+  vec3 dense = vec3(0.010, 0.0015, 0.0025);
+  vec3 body = vec3(0.185, 0.021, 0.018);
+  vec3 col = mix(body, dense, thickness * 1.15);
 
-  float g = smoothstep(0.05, 0.8, gran);
-  col += vec3(0.40, 0.13, 0.055) * g * (0.18 + 0.55 * thickness);
-  col += vec3(0.55, 0.34, 0.16) * smoothstep(0.5, 0.95, fine) * 0.10;
-  col = mix(col, vec3(0.30, 0.03, 0.05), smoothstep(0.55, 0.95, coarse) * 0.3);
+  // granular cytoplasm: bright grains sitting in dark voids. this is what
+  // stops the cell reading as a smooth planet
+  float micro = snoise(p * 96.0 + vec3(0.0, uTime * 0.05, 0.0));
+  float g1 = smoothstep(0.30, 0.66, gran);
+  float g2 = smoothstep(0.50, 0.88, fine);
+  float g3 = smoothstep(0.45, 0.80, micro);
+  float voids = smoothstep(0.48, 0.84, coarse);
+  col += vec3(0.80, 0.26, 0.075) * g1 * (0.22 + 1.15 * thickness);
+  col += vec3(0.90, 0.60, 0.28) * g2 * 0.30;
+  col += vec3(1.0, 0.74, 0.44) * g3 * 0.14;
+  col *= 1.0 - voids * 0.52;
+  col = mix(col, col * vec3(1.15, 0.62, 0.55), smoothstep(0.62, 0.98, coarse) * 0.45);
 
-  // membrane: thin edge transmits light
-  float fres = pow(1.0 - ndv, 2.0);
-  col += vec3(0.85, 0.32, 0.10) * fres * 1.15;
-  col += vec3(1.0, 0.55, 0.28) * pow(1.0 - ndv, 6.0) * 0.30;
+  // membrane: thin edge transmits light, and a dark band just inside it
+  // separates the shell from the interior
+  float fres = pow(1.0 - ndv, 3.0);
+  col *= 1.0 - pow(1.0 - ndv, 1.6) * (1.0 - pow(1.0 - ndv, 3.0)) * 1.4;
+  col += vec3(1.0, 0.44, 0.15) * fres * 1.25 * (0.55 + 0.9 * gran);
+  col += vec3(1.0, 0.62, 0.34) * pow(1.0 - ndv, 8.0) * 0.26;
 
   // directional light
   float key = clamp(dot(N, uKeyDir) * 0.5 + 0.5, 0.0, 1.0);
@@ -92,12 +102,12 @@ void main() {
   float rim = clamp(dot(N, uRimDir) * 0.5 + 0.5, 0.0, 1.0);
   rim = pow(rim, 2.6);
 
-  col *= 0.35 + 0.85 * key;
+  col *= 0.88 + 0.16 * key;
   col += uRimColor * rim * 0.10;
 
   // wet specular on the vitelline membrane
   vec3 H = normalize(uKeyDir + V);
-  col += uKeyColor * pow(max(dot(N, H), 0.0), 38.0) * 0.45;
+  col += uKeyColor * pow(max(dot(N, H), 0.0), 48.0) * 0.22;
 
   // cortical granules just under the surface
   col += vec3(1.0, 0.72, 0.42) * smoothstep(0.55, 0.98, 1.0 - ndv) * 0.045 * (0.5 + 0.5 * gran);
@@ -220,9 +230,9 @@ void main() {
   key = pow(key, 1.4);
   float rim = clamp(dot(N, uRimDir) * 0.5 + 0.5, 0.0, 1.0);
 
-  vec3 base = mix(vec3(0.10, 0.022, 0.03), vec3(0.55, 0.20, 0.10), vTint);
-  vec3 col = base * (0.3 + 0.95 * key);
-  col += vec3(0.9, 0.42, 0.18) * fres * 0.9;
+  vec3 base = mix(vec3(0.14, 0.030, 0.035), vec3(0.68, 0.26, 0.13), vTint);
+  vec3 col = base * (0.35 + 1.0 * key);
+  col += vec3(0.9, 0.42, 0.18) * fres * 0.65;
   col += uRimColor * pow(rim, 2.2) * 0.12;
   col += vec3(1.0, 0.8, 0.55) * vReact * 0.7;
 
@@ -293,14 +303,14 @@ export class Oocyte {
       uReact: { value: 0 },
       uContactGlow: { value: 0 },
       uContactDir: { value: new THREE.Vector3(0, 0, 1) },
-      uKeyDir: { value: new THREE.Vector3(0.42, 0.66, 0.62).normalize() },
+      uKeyDir: { value: new THREE.Vector3(0.74, 0.5, 0.44).normalize() },
       uRimDir: { value: new THREE.Vector3(-0.55, 0.3, -0.78).normalize() },
       uKeyColor: { value: new THREE.Color(0xffe2c4) },
       uRimColor: { value: new THREE.Color(0x7fd4ff) },
     }
 
     // ── tight halo directly behind the cell ─────────────────────────────
-    this.halo = glowPlane(radius * 2.6, 0xff7a3c, 0x1a0820, 0.10, 5.0)
+    this.halo = glowPlane(radius * 2.4, 0xff7a3c, 0x1a0820, 0.045, 5.5)
     this.halo.position.z = -radius * 1.2
     this.group.add(this.halo)
 
@@ -314,12 +324,7 @@ export class Oocyte {
     this.body = new THREE.Mesh(bodyGeo, this.bodyMaterial)
     this.group.add(this.body)
 
-    // ── nucleus seen through the translucent cytoplasm ──────────────────
-    this.nucleus = glowPlane(radius * 0.95, 0xffd9a8, 0x8a3020, 0.16, 2.8)
-    this.nucleus.position.set(radius * 0.18, radius * 0.14, radius * 0.24)
-    this.nucleus.material.depthTest = false
-    this.nucleus.renderOrder = 2
-    this.group.add(this.nucleus)
+    this.nucleus = null
 
     // ── zona pellucida ──────────────────────────────────────────────────
     const zonaGeo = new THREE.SphereGeometry(radius * 1.09, detail[0], detail[1])
@@ -336,7 +341,7 @@ export class Oocyte {
     this.group.add(this.zona)
 
     // ── corona radiata: a fine granular crown hugging the zona ──────────
-    const cellCount = quality === 'mobile' ? 200 : 460
+    const cellCount = quality === 'mobile' ? 200 : 400
     const rng = createRng(23)
     const dirs = new Float32Array(cellCount * 3)
     const radii = new Float32Array(cellCount)
@@ -361,13 +366,13 @@ export class Oocyte {
       dirs[i * 3 + 1] = dy / len
       dirs[i * 3 + 2] = dz / len
 
-      radii[i] = radius * (1.015 + rng() * 0.115)
-      scales[i] = radius * (0.011 + rng() * 0.023)
+      radii[i] = radius * (1.035 + rng() * 0.10)
+      scales[i] = radius * (0.013 + rng() * 0.017)
       phases[i] = rng() * Math.PI * 2
       tints[i] = rng()
     }
 
-    const cellGeo = new THREE.SphereGeometry(1, quality === 'mobile' ? 8 : 10, quality === 'mobile' ? 6 : 8)
+    const cellGeo = new THREE.SphereGeometry(1, quality === 'mobile' ? 10 : 14, quality === 'mobile' ? 8 : 12)
     cellGeo.setAttribute('aDir', new THREE.InstancedBufferAttribute(dirs, 3))
     cellGeo.setAttribute('aRadius', new THREE.InstancedBufferAttribute(radii, 1))
     cellGeo.setAttribute('aScale', new THREE.InstancedBufferAttribute(scales, 1))

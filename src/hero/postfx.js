@@ -74,9 +74,9 @@ export function createPostPipeline(renderer, scene, camera, { quality = 'desktop
   let bokeh = null
   if (dof && quality !== 'mobile') {
     bokeh = new BokehPass(scene, camera, {
-      focus: 7.4,
-      aperture: 0.0012,
-      maxblur: 0.007,
+      focus: 8.0,
+      aperture: 0.0007,
+      maxblur: 0.0055,
     })
     composer.addPass(bokeh)
   }
@@ -84,9 +84,9 @@ export function createPostPipeline(renderer, scene, camera, { quality = 'desktop
   const bloom = useBloom
     ? new UnrealBloomPass(
         new THREE.Vector2(size.x, size.y),
-        quality === 'mobile' ? 0.45 : 0.6,
+        quality === 'mobile' ? 0.40 : 0.52,
         0.9,
-        0.85,
+        0.95,
       )
     : null
   if (bloom) composer.addPass(bloom)

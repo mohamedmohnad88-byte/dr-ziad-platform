@@ -7,13 +7,13 @@ import { createAtmosphere } from './atmosphere.js'
 
 /* ── Scene constants ──────────────────────────────────────────────────── */
 
-const EGG_RADIUS = 1.3
-const EGG_CENTER = new THREE.Vector3(-2.95, -0.55, -0.55)
+const EGG_RADIUS = 0.82
+const EGG_CENTER = new THREE.Vector3(-1.12, 0.02, -0.35)
 
 const CAMERA_BASE = new THREE.Vector3(0, 0, 8.2)
-const LOOK_TARGET = new THREE.Vector3(-0.7, -0.05, 0)
+const LOOK_TARGET = new THREE.Vector3(-0.45, -0.08, 0)
 
-const CONTACT_DIR = new THREE.Vector3(0.86, 0.22, 0.46).normalize()
+const CONTACT_DIR = new THREE.Vector3(0.97, 0.12, 0.2).normalize()
 const CONTACT_POINT = EGG_CENTER.clone().addScaledVector(CONTACT_DIR, EGG_RADIUS)
 
 /* ── Fertilisation timeline (seconds within one loop) ─────────────────── */
@@ -163,8 +163,8 @@ export function createHeroScene(container) {
   /* ── scene / camera ───────────────────────────────────────────────── */
   const scene = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(32, window.innerWidth / window.innerHeight, 0.1, 160)
-  camera.position.copy(CAMERA_BASE).setZ(isMobile ? 12.2 : CAMERA_BASE.z)
-  camera.lookAt(LOOK_TARGET.x, isMobile ? 0.85 : LOOK_TARGET.y, LOOK_TARGET.z)
+  camera.position.copy(CAMERA_BASE).setZ(isMobile ? 11.6 : 7.6)
+  camera.lookAt(LOOK_TARGET.x, isMobile ? 1.45 : LOOK_TARGET.y, LOOK_TARGET.z)
 
   const backdrop = createBackdrop()
   scene.add(backdrop)
@@ -172,7 +172,7 @@ export function createHeroScene(container) {
   /* ── actors ───────────────────────────────────────────────────────── */
   // on the stacked mobile layout the cell has to sit higher, or it hides
   // behind the portrait and the copy
-  const mobileOffset = isMobile ? new THREE.Vector3(1.15, 1.9, -2.6) : new THREE.Vector3()
+  const mobileOffset = isMobile ? new THREE.Vector3(1.0, 4.2, -1.4) : new THREE.Vector3()
   const eggCenter = EGG_CENTER.clone().add(mobileOffset)
   const contactPoint = eggCenter.clone().addScaledVector(CONTACT_DIR, EGG_RADIUS)
 
@@ -208,7 +208,7 @@ export function createHeroScene(container) {
     dof: cfg.dof && fxMode !== 'nodof' && fxMode !== 'none',
     bloom: fxMode !== 'nobloom' && fxMode !== 'none',
   })
-  post.setFocus(7.2)
+  post.setFocus(8.0)
 
   /* ── input state ──────────────────────────────────────────────────── */
   const pointer = { x: 0, y: 0, tx: 0, ty: 0 }
@@ -365,8 +365,8 @@ export function createHeroScene(container) {
     backdrop.material.uniforms.uTime.value = elapsed
     atmosphere.update(elapsed, dt)
 
-    // focus follows the swarm, so depth of field breathes instead of sitting still
-    post.setFocus(7.1 + Math.sin(elapsed * 0.32) * 0.5)
+    // focus rides the cell: the subject stays sharp, the near layers stay glassy
+    post.setFocus(camera.position.distanceTo(eggCenter) + Math.sin(elapsed * 0.32) * 0.06)
     if (post.bloom) post.bloom.strength = 0.6 + oocyte.uniforms.uFlash.value * 0.3
 
     if (fxMode === 'none') renderer.render(scene, camera)
@@ -500,7 +500,7 @@ export function createHeroScene(container) {
       motes.update(elapsed, pixelRatio)
       backdrop.material.uniforms.uTime.value = elapsed
       atmosphere.update(elapsed, dt)
-      post.setFocus(7.4 + Math.sin(elapsed * 0.32) * 0.4)
+      post.setFocus(camera.position.distanceTo(eggCenter) + Math.sin(elapsed * 0.32) * 0.06)
       if (fxMode === 'none') renderer.render(scene, camera)
       else post.render(elapsed)
       return elapsed
