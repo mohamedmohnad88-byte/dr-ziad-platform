@@ -343,3 +343,148 @@ main {
   .student-row { flex-wrap: wrap; gap: 0.5rem; }
   .student-row div { flex: auto; }
 }
+/* ─── Student form modal ───────────────────────────────── */
+.admin-modal[hidden] {
+  display: none;
+}
+
+.admin-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 500;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  background: rgba(4, 3, 8, 0.82);
+  backdrop-filter: blur(6px);
+}
+
+.admin-modal-card {
+  width: 100%;
+  max-width: 520px;
+  max-height: 90vh;
+  overflow-y: auto;
+  border-radius: var(--admin-radius);
+  border: 1px solid var(--admin-glass-border);
+  background: linear-gradient(165deg, rgba(169,112,255,0.1), var(--admin-bg-mid) 45%);
+  box-shadow: 0 34px 80px -30px rgba(0,0,0,0.9);
+}
+
+.admin-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.4rem 1.6rem 1rem;
+  border-bottom: 1px solid var(--admin-glass-border);
+}
+
+.admin-modal-head h3 {
+  font-size: 1.1rem;
+  font-weight: 700;
+  margin: 0;
+}
+
+.admin-modal-close {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid var(--admin-glass-border);
+  background: rgba(255,255,255,0.04);
+  color: var(--admin-text);
+  font-size: 1.3rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.admin-modal-close:hover {
+  border-color: var(--admin-purple);
+  color: var(--admin-cyan);
+}
+
+.admin-modal-body {
+  display: grid;
+  gap: 0.9rem;
+  padding: 1.4rem 1.6rem;
+}
+
+.field {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.field span {
+  font-size: 0.84rem;
+  color: var(--admin-text-muted);
+}
+
+.field span em {
+  font-style: normal;
+  color: #6E6C7E;
+  font-size: 0.78rem;
+}
+
+.field input {
+  width: 100%;
+  padding: 0.75rem 0.95rem;
+  border-radius: var(--admin-radius);
+  border: 1px solid var(--admin-glass-border);
+  background: rgba(11,10,18,0.6);
+  color: var(--admin-text);
+  font-family: inherit;
+  font-size: 0.95rem;
+  transition: border-color var(--admin-transition), box-shadow var(--admin-transition);
+}
+
+.field input::placeholder {
+  color: #5C5A6B;
+}
+
+.field input:focus {
+  outline: none;
+  border-color: rgba(169,112,255,0.75);
+  box-shadow: 0 0 0 3px rgba(169,112,255,0.16);
+}
+
+.form-error {
+  margin: 0;
+  padding: 0.6rem 0.8rem;
+  border-radius: var(--admin-radius);
+  border: 1px solid rgba(255,107,107,0.3);
+  background: rgba(255,107,107,0.08);
+  color: #ff8080;
+  font-size: 0.83rem;
+  line-height: 1.6;
+}
+
+.form-hint {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.7;
+  color: #6E6C7E;
+}
+
+.admin-modal-foot {
+  display: flex;
+  justify-content: flex-start;
+  gap: 0.75rem;
+  padding: 0 1.6rem 1.5rem;
+}
+
+.admin-modal-foot .btn {
+  padding: 0.7rem 1.6rem;
+  font-size: 0.9rem;
+}
+
+/* Students table: login phone column */
+.student-phone {
+  font-size: 0.85rem;
+  color: var(--admin-text-muted);
+  letter-spacing: 0.02em;
+}
+
+.missing-phone {
+  color: #ff8080;
+  font-size: 0.8rem;
+}
