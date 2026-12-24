@@ -1,19 +1,28 @@
-import { InvalidCredentialsError, StudentNotFoundError } from '../core/errors.js';
+import { InvalidCredentialsError, MissingLoginPhoneError } from '../core/errors.js';
+import { normalizePhone, normalizeStudentCode } from '../core/validation.js';
 
 export class AuthService {
   constructor(repository) {
     this.repository = repository;
   }
 
-  login(studentCode, pin) {
-    const code = String(studentCode || '').trim().toUpperCase();
+  // The password is the guardian's phone number, or the student's own number when
+  // there is no guardian number on file.
+  login(studentCode, password) {
+    const code = normalizeStudentCode(studentCode);
     const student = this.repository.findStudentByCode(code);
 
     if (!student) {
       throw new InvalidCredentialsError();
     }
 
-    if (String(student.pin) !== String(pin).trim()) {
+    const expectedPhone = this.repository.getStudentLoginPhone(student);
+
+    if (!expectedPhone) {
+      throw new MissingLoginPhoneError();
+    }
+
+    if (normalizePhone(expectedPhone) !== normalizePhone(password)) {
       throw new InvalidCredentialsError();
     }
 
@@ -28,6 +37,20 @@ export class AuthService {
       code: student.code,
       loginAt: new Date().toISOString(),
     };
+  }
+
+  // Looks a student up by the guardian's (or the student's) phone number so the
+  // login card can hand the student code back.
+  recoverByPhone(phone) {
+    const normalized = normalizePhone(phone);
+    if (normalized.length < 8) return [];
+
+    return this.repository.findStudentsByPhone(normalized).map((student) => ({
+      id: student.id,
+      name: student.name,
+      code: student.code,
+      status: student.status,
+    }));
   }
 
   verifySession(session) {
