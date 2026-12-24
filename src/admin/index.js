@@ -839,6 +839,7 @@ function showAdminLogin(message = '') {
   if (!gate) return;
   gate.hidden = false;
   document.getElementById('admin-app').hidden = true;
+  document.querySelector('.admin-nav')?.setAttribute('hidden', '');
   const errorEl = document.getElementById('admin-login-error');
   errorEl.textContent = message;
   errorEl.hidden = !message;
@@ -848,6 +849,7 @@ function hideAdminLogin() {
   const gate = document.getElementById('admin-login');
   if (gate) gate.hidden = true;
   document.getElementById('admin-app').hidden = false;
+  document.querySelector('.admin-nav')?.removeAttribute('hidden');
 }
 
 function wireAdminLogin() {

@@ -542,3 +542,5 @@ main {
 .admin-login-head h1 { font-size: 1.3rem; font-weight: 700; margin: 0 0 0.3rem; }
 .admin-login-head p { margin: 0; font-size: 0.88rem; color: var(--admin-text-muted); }
 .admin-login-submit { justify-content: center; margin-top: 0.35rem; }
+
+.admin-nav[hidden] { display: none; }
