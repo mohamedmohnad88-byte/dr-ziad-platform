@@ -97,14 +97,19 @@ service cloud.firestore {
             && request.resource.data.balance >= 0
             && (
               request.resource.data.balance <= resource.data.get('balance', 0)
+              // getAfter, so the claim can be written in the same commit as the
+              // credit: the student's recharge is one transaction, not two.
               || (request.resource.data.lastCode is string
-                  && codeDoc(request.resource.data.lastCode).get('used', false) == true
-                  && codeDoc(request.resource.data.lastCode).get('usedBy', '') == request.auth.uid
+                  && getAfter(/databases/$(database)/documents/rechargeCodes/$(request.resource.data.lastCode)).data.get('used', false) == true
+                  && getAfter(/databases/$(database)/documents/rechargeCodes/$(request.resource.data.lastCode)).data.get('usedBy', '') == request.auth.uid
                   && request.resource.data.balance
-                     == resource.data.get('balance', 0) + codeDoc(request.resource.data.lastCode).amount
+                     == resource.data.get('balance', 0) + getAfter(/databases/$(database)/documents/rechargeCodes/$(request.resource.data.lastCode)).data.amount
                   && !(request.resource.data.lastCode in resource.data.get('redeemedCodes', []))
                   && request.resource.data.redeemedCodes
-                     == resource.data.get('redeemedCodes', []).concat([request.resource.data.lastCode]))
+                     == resource.data.get('redeemedCodes', []).concat([request.resource.data.lastCode])
+                  // A credit with no ledger row is refused, the same way a row
+                  // with no credit is: the balance must always be explainable.
+                  && existsAfter(/databases/$(database)/documents/transactions/$('recharge_' + request.resource.data.lastCode + '_' + request.auth.uid)))
             ));
 
       allow create: if isAdmin()
@@ -181,13 +186,26 @@ service cloud.firestore {
             && request.resource.data.studentId == request.auth.uid
             && request.resource.data.amount is number
             && request.resource.data.amount >= 0
-            && request.resource.data.type == 'purchase'
-            && request.resource.data.lessonId is string
-            && request.resource.data.amount == lessonPrice(request.resource.data.lessonId)
-            // A ledger row only counts when the entitlement it describes is
+            // A purchase row only counts when the entitlement it describes is
             // created in the same commit, so a student cannot write stray
             // purchase rows for lessons they never bought.
-            && existsAfter(/databases/$(database)/documents/purchases/$(purchaseId(request.auth.uid, request.resource.data.lessonId))));
+            && ((request.resource.data.type == 'purchase'
+                 && request.resource.data.lessonId is string
+                 && request.resource.data.amount == lessonPrice(request.resource.data.lessonId)
+                 && existsAfter(/databases/$(database)/documents/purchases/$(purchaseId(request.auth.uid, request.resource.data.lessonId))))
+                // A recharge row only counts when the same commit claims a code
+                // for this student and the wallet grows by exactly that code's
+                // value. A credit with no row, or a row with no credit, is
+                // refused.
+                || (request.resource.data.type == 'recharge'
+                    && request.resource.data.code is string
+                    && getAfter(/databases/$(database)/documents/rechargeCodes/$(request.resource.data.code)).data.get('used', false) == true
+                    && getAfter(/databases/$(database)/documents/rechargeCodes/$(request.resource.data.code)).data.get('usedBy', '') == request.auth.uid
+                    && request.resource.data.amount == getAfter(/databases/$(database)/documents/rechargeCodes/$(request.resource.data.code)).data.amount
+                    && walletBalanceAfter(request.auth.uid) == walletBalance(request.auth.uid) + request.resource.data.amount
+                    // The row has to say what the balance became, so the ledger
+                    // alone can reconstruct the wallet.
+                    && request.resource.data.balanceAfter == walletBalanceAfter(request.auth.uid))));
       allow update, delete: if isAdmin();
     }
 
@@ -202,7 +220,12 @@ service cloud.firestore {
             && request.resource.data.used == true
             && request.resource.data.usedBy == request.auth.uid
             && request.resource.data.diff(resource.data)
-                 .affectedKeys().hasOnly(['used', 'usedBy', 'usedAt', 'status']));
+                 .affectedKeys().hasOnly(['used', 'usedBy', 'usedAt', 'status'])
+            // A claim only counts when the credit and its ledger row land in the
+            // same commit, so a code can never be burned with nothing to show
+            // for it: the code document and the wallet cannot disagree about
+            // whether the code was used.
+            && existsAfter(/databases/$(database)/documents/transactions/$('recharge_' + codeId + '_' + request.auth.uid)));
     }
 
     // ─── Recharge requests ───────────────────────────────────────────────

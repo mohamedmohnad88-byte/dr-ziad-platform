@@ -8,7 +8,7 @@ import {
   onAuthStateChanged,
   updatePassword,
 } from 'firebase/auth';
-import { getFirestore, doc, getDoc, runTransaction, connectFirestoreEmulator } from 'firebase/firestore';
+import { getFirestore, doc, getDoc, runTransaction, increment, connectFirestoreEmulator } from 'firebase/firestore';
 
 // Public client configuration for the dr-ziad-platform Firebase project.
 export const firebaseConfig = {
@@ -136,11 +136,10 @@ export async function fetchRechargeCode(code) {
 // Credits a valid, unused code straight into the student's wallet. The amount is
 // read from the code document inside the transaction, never from the caller.
 //
-// Two steps on purpose: Firestore rules are evaluated against committed state, so
-// the code has to be claimed (marked used by this student) before the wallet write
-// that depends on it. Claiming is one-way and belongs to one student, and the
-// wallet only accepts a code that is not already in its redeemed list, so a code
-// cannot be credited twice; a credit that fails after the claim can simply retry.
+// One transaction on purpose: the code claim, the wallet credit and the ledger
+// row commit together or not at all. The rules read the claim with getAfter, so
+// they can see the code as used in the same commit as the credit, and they refuse
+// a credit with no row, a row with no credit, and a claim with no credit.
 export async function redeemRechargeCodeNow(code) {
   const id = String(code ?? '').trim().toUpperCase();
   if (!id) throw new Error('اكتب كود الشحن الأول.');
@@ -152,55 +151,71 @@ export async function redeemRechargeCodeNow(code) {
   const db = getFirestoreDb();
   const codeRef = doc(db, 'rechargeCodes', id);
   const walletRef = doc(db, 'wallets', uid);
+  const ledgerRef = doc(db, 'transactions', `recharge_${id}_${uid}`);
 
-  const claimed = await runTransaction(db, async (tx) => {
-    const snap = await tx.get(codeRef);
-    if (!snap.exists()) return { state: 'missing' };
-    const data = snap.data() || {};
-    if (data.used === true || data.status === 'used') {
-      // Claimed already: only the student who claimed it may continue, and the
-      // wallet's redeemed list makes that continuation idempotent. This is what
-      // makes a credit that failed after the claim retryable.
-      if (data.usedBy === uid) return { state: 'claimed', amount: Number(data.amount) || 0 };
-      return { state: 'used', amount: Number(data.amount) || 0 };
-    }
-    if (data.expiresAt && new Date(data.expiresAt) < new Date()) return { state: 'expired' };
-    tx.update(codeRef, {
-      used: true,
-      status: 'used',
-      usedBy: uid,
-      usedAt: new Date().toISOString(),
-    });
-    return { state: 'claimed', amount: Number(data.amount) || 0 };
-  });
+  // One transaction: the code is claimed, the wallet is credited and the ledger
+  // row is written together, or none of it happens. A credit with no ledger row
+  // is what made the wallet impossible to explain; a claim with no credit burned
+  // the student's code.
+  const outcome = await runTransaction(db, async (tx) => {
+    const codeSnap = await tx.get(codeRef);
+    if (!codeSnap.exists()) return { state: 'missing', amount: 0 };
+    const codeData = codeSnap.data() || {};
 
-  if (claimed.state === 'missing') throw new Error('الكود غير صالح أو غير موجود.');
-  if (claimed.state === 'used') throw new Error('الكود ده مستخدم قبل كده.');
-  if (claimed.state === 'expired') throw new Error('الكود ده منتهي الصلاحية.');
-
-  const amount = Number(claimed.amount) || 0;
-
-  let credited = false;
-  await runTransaction(db, async (tx) => {
     const walletSnap = await tx.get(walletRef);
     const wallet = walletSnap.exists() ? walletSnap.data() || {} : {};
-    const balance = Number(wallet.balance) || 0;
     const redeemed = Array.isArray(wallet.redeemedCodes) ? wallet.redeemedCodes : [];
-    if (redeemed.includes(id)) return;
+    const amount = Number(codeData.amount) || 0;
+    const balance = Number(wallet.balance) || 0;
+
+    if (redeemed.includes(id)) return { state: 'already', amount, balance };
+    if (codeData.used === true || codeData.status === 'used') {
+      return codeData.usedBy === uid
+        ? { state: 'already', amount, balance }
+        : { state: 'used', amount, balance };
+    }
+    if (codeData.expiresAt && new Date(codeData.expiresAt) < new Date()) {
+      return { state: 'expired', amount, balance };
+    }
+
+    const nextBalance = balance + amount;
+    const now = new Date().toISOString();
+    tx.update(codeRef, { used: true, status: 'used', usedBy: uid, usedAt: now });
     tx.set(
       walletRef,
       {
-        balance: balance + amount,
+        // increment, not a value computed from the read: even if the document
+        // changed between the read and the commit, two credits add up instead of
+        // one overwriting the other. The transaction re-reads on conflict, so
+        // nextBalance in the ledger row stays right.
+        balance: increment(amount),
         redeemedCodes: redeemed.concat([id]),
         lastCode: id,
-        updatedAt: new Date().toISOString(),
+        updatedAt: now,
       },
       { merge: true },
     );
-    credited = true;
+    tx.set(ledgerRef, {
+      type: 'recharge',
+      amount,
+      studentId: uid,
+      code: id,
+      balanceAfter: nextBalance,
+      createdAt: now,
+      notes: 'شحن بكود',
+    });
+    return { state: 'credited', amount, balance: nextBalance };
   });
 
-  return { amount, credited };
+  if (outcome.state === 'missing') throw new Error('الكود غير صالح أو غير موجود.');
+  if (outcome.state === 'used') throw new Error('الكود ده مستخدم قبل كده.');
+  if (outcome.state === 'expired') throw new Error('الكود ده منتهي الصلاحية.');
+
+  return {
+    amount: outcome.amount,
+    credited: outcome.state === 'credited',
+    balance: outcome.balance,
+  };
 }
 
 export function describeAuthError(error) {

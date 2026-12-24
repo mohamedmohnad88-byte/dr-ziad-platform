@@ -60,6 +60,14 @@ async function commit(who, writes) {
   await res.text();
   return res.status;
 }
+async function field(who, p, name) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (who) headers.Authorization = `Bearer ${who === 'owner' ? 'owner' : token(who)}`;
+  const res = await fetch(`${ROOT}/${p}`, { method: 'GET', headers });
+  const j = await res.json();
+  const v = j.fields?.[name];
+  return v?.doubleValue ?? v?.integerValue ?? null;
+}
 const update = (p, fields, mask) => ({ update: { name: docName(p), fields }, ...(mask ? { updateMask: { fieldPaths: mask } } : {}) });
 
 const results = [];
@@ -138,17 +146,70 @@ try {
   const claim = (codeId) => commit(STUDENT, [update(`rechargeCodes/${codeId}`,
     { used: B(true), status: S('used'), usedBy: S(STUDENT), usedAt: S('2026-12-24T00:00:00.000Z') },
     ['used', 'status', 'usedBy', 'usedAt'])]);
-  const credit = (balance, lastCode, redeemed) => commit(STUDENT, [update(`wallets/${STUDENT}`,
-    { balance: N(balance), lastCode: S(lastCode), redeemedCodes: { arrayValue: { values: redeemed.map((c) => S(c)) } } },
-    ['balance', 'lastCode', 'redeemedCodes'])]);
+  // claim + credit + the ledger row the client writes, as one commit
+  // the whole client shape: claim, credit and the ledger row, one commit
+  const redeem = (balance, code, redeemed, rowAmount) => commit(STUDENT, [
+    update(`rechargeCodes/${code}`,
+      { used: B(true), status: S('used'), usedBy: S(STUDENT), usedAt: S('2026-12-24T00:00:00.000Z') },
+      ['used', 'status', 'usedBy', 'usedAt']),
+    update(`wallets/${STUDENT}`,
+      { balance: N(balance), lastCode: S(code), redeemedCodes: { arrayValue: { values: redeemed.map((c) => S(c)) } } },
+      ['balance', 'lastCode', 'redeemedCodes']),
+    update(`transactions/recharge_${code}_${STUDENT}`,
+      { type: S('recharge'), amount: N(rowAmount), studentId: S(STUDENT), code: S(code), balanceAfter: N(balance) }),
+  ]);
+  const credit = (balance, lastCode, redeemed, rowAmount = balance) => commit(STUDENT, [
+    update(`wallets/${STUDENT}`,
+      { balance: N(balance), lastCode: S(lastCode), redeemedCodes: { arrayValue: { values: redeemed.map((c) => S(c)) } } },
+      ['balance', 'lastCode', 'redeemedCodes']),
+    update(`transactions/recharge_${lastCode}_${STUDENT}`,
+      { type: S('recharge'), amount: N(rowAmount), studentId: S(STUDENT), code: S(lastCode), balanceAfter: N(balance) }),
+  ]);
 
-  check('a student cannot credit a wallet before claiming a code', await credit(999, 'CODE00000002', ['CODE00000002']), 403);
-  check('a student claims an unused code', await claim('CODE00000002'), 200);
-  check('the claimed code credits exactly its own value', await credit(55, 'CODE00000002', ['CODE00000002']), 200);
-  check('the same code cannot be credited twice', await credit(85, 'CODE00000002', ['CODE00000002', 'CODE00000002']), 403);
-  check('a student cannot credit an amount of their choosing', await credit(999, 'CODE00000002', ['CODE00000002']), 403);
-  check('a student cannot credit a code someone else claimed', await credit(125, 'CODE00000003', ['CODE00000002', 'CODE00000003']), 403);
+  check('a student cannot credit a wallet before claiming a code', await credit(999, 'CODE00000002', ['CODE00000002'], 30), 403);
+  check('a code cannot be claimed with nothing to show for it', await claim('CODE00000002'), 403);
+  check('a student redeems a code: claim, credit and row in one commit', await redeem(55, 'CODE00000002', ['CODE00000002'], 30), 200);
+  check('the same code cannot be credited twice', await redeem(85, 'CODE00000002', ['CODE00000002', 'CODE00000002'], 30), 403);
+  check('a student cannot credit an amount of their choosing', await redeem(999, 'CODE00000002', ['CODE00000002'], 999), 403);
+  check('a student cannot credit a code someone else claimed', await redeem(125, 'CODE00000003', ['CODE00000002', 'CODE00000003'], 70), 403);
   check('a student cannot claim a code already used by someone else', await claim('CODE00000003'), 403);
+
+  // ─── recharge as one commit: claim, credit and ledger row together ────
+  await request('owner', 'rechargeCodes/CODE00000004', { method: 'PATCH', body: { fields: { code: S('CODE00000004'), amount: N(20), used: B(false), status: S('unused') } } });
+  check('a recharge row without the credit is refused', await commit(STUDENT, [
+    update(`transactions/recharge_CODE00000004_${STUDENT}`, { type: S('recharge'), amount: N(20), studentId: S(STUDENT), code: S('CODE00000004'), balanceAfter: N(75) }),
+    update(`rechargeCodes/CODE00000004`, { used: B(true), status: S('used'), usedBy: S(STUDENT), usedAt: S('2026-12-24T00:00:00.000Z') }, ['used', 'status', 'usedBy', 'usedAt']),
+  ]), 403);
+  check('a recharge row with a wrong amount is refused', await commit(STUDENT, [
+    update(`wallets/${STUDENT}`, { balance: N(999), lastCode: S('CODE00000004'), redeemedCodes: { arrayValue: { values: [S('CODE00000002'), S('CODE00000004')] } } }, ['balance', 'lastCode', 'redeemedCodes']),
+    update(`transactions/recharge_CODE00000004_${STUDENT}`, { type: S('recharge'), amount: N(999), studentId: S(STUDENT), code: S('CODE00000004'), balanceAfter: N(999) }),
+    update(`rechargeCodes/CODE00000004`, { used: B(true), status: S('used'), usedBy: S(STUDENT), usedAt: S('2026-12-24T00:00:00.000Z') }, ['used', 'status', 'usedBy', 'usedAt']),
+  ]), 403);
+  check('claim, credit and ledger row land together', await commit(STUDENT, [
+    update(`rechargeCodes/CODE00000004`, { used: B(true), status: S('used'), usedBy: S(STUDENT), usedAt: S('2026-12-24T00:00:00.000Z') }, ['used', 'status', 'usedBy', 'usedAt']),
+    update(`wallets/${STUDENT}`, { balance: N(75), lastCode: S('CODE00000004'), redeemedCodes: { arrayValue: { values: [S('CODE00000002'), S('CODE00000004')] } } }, ['balance', 'lastCode', 'redeemedCodes']),
+    update(`transactions/recharge_CODE00000004_${STUDENT}`, { type: S('recharge'), amount: N(20), studentId: S(STUDENT), code: S('CODE00000004'), balanceAfter: N(75) }),
+  ]), 200);
+  check('the ledger row is there after the credit', await request(STUDENT, `transactions/recharge_CODE00000004_${STUDENT}`), 200);
+
+  // ─── the other direction, and a second redemption on top of the first ──
+  await request('owner', 'rechargeCodes/CODE00000005', { method: 'PATCH', body: { fields: { code: S('CODE00000005'), amount: N(20), used: B(false), status: S('unused') } } });
+  check('a credit with no ledger row is refused', await commit(STUDENT, [
+    update(`rechargeCodes/CODE00000005`, { used: B(true), status: S('used'), usedBy: S(STUDENT), usedAt: S('2026-12-24T00:00:00.000Z') }, ['used', 'status', 'usedBy', 'usedAt']),
+    update(`wallets/${STUDENT}`, { balance: N(95), lastCode: S('CODE00000005'), redeemedCodes: { arrayValue: { values: [S('CODE00000002'), S('CODE00000004'), S('CODE00000005')] } } }, ['balance', 'lastCode', 'redeemedCodes']),
+  ]), 403);
+  check('a ledger row that misstates the balance is refused', await commit(STUDENT, [
+    update(`rechargeCodes/CODE00000005`, { used: B(true), status: S('used'), usedBy: S(STUDENT), usedAt: S('2026-12-24T00:00:00.000Z') }, ['used', 'status', 'usedBy', 'usedAt']),
+    update(`wallets/${STUDENT}`, { balance: N(95), lastCode: S('CODE00000005'), redeemedCodes: { arrayValue: { values: [S('CODE00000002'), S('CODE00000004'), S('CODE00000005')] } } }, ['balance', 'lastCode', 'redeemedCodes']),
+    update(`transactions/recharge_CODE00000005_${STUDENT}`, { type: S('recharge'), amount: N(20), studentId: S(STUDENT), code: S('CODE00000005'), balanceAfter: N(999) }),
+  ]), 403);
+  check('a second redemption adds a second row', await commit(STUDENT, [
+    update(`rechargeCodes/CODE00000005`, { used: B(true), status: S('used'), usedBy: S(STUDENT), usedAt: S('2026-12-24T00:00:00.000Z') }, ['used', 'status', 'usedBy', 'usedAt']),
+    update(`wallets/${STUDENT}`, { balance: N(95), lastCode: S('CODE00000005'), redeemedCodes: { arrayValue: { values: [S('CODE00000002'), S('CODE00000004'), S('CODE00000005')] } } }, ['balance', 'lastCode', 'redeemedCodes']),
+    update(`transactions/recharge_CODE00000005_${STUDENT}`, { type: S('recharge'), amount: N(20), studentId: S(STUDENT), code: S('CODE00000005'), balanceAfter: N(95) }),
+  ]), 200);
+  check('the wallet holds the sum of both codes', Number(await field(STUDENT, `wallets/${STUDENT}`, 'balance')), 95);
+  check('a student still cannot list the whole ledger', await request(STUDENT, 'transactions'), 403);
 
   check('the admin writes a lesson', await request(ADMIN, 'lessons/lesson_admin', { method: 'PATCH', body: { fields: { title: S('x'), price: N(0) } } }), 200);
   check('the admin credits a wallet', await request(ADMIN, `wallets/${OTHER}`, { method: 'PATCH', body: { fields: { balance: N(500) } } }), 200);
