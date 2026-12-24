@@ -142,22 +142,28 @@ export function createHeroScene(container) {
   /* ── scene / camera ───────────────────────────────────────────────── */
   const scene = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(32, window.innerWidth / window.innerHeight, 0.1, 160)
-  camera.position.copy(CAMERA_BASE)
-  camera.lookAt(LOOK_TARGET)
+  camera.position.copy(CAMERA_BASE).setZ(isMobile ? 9.9 : CAMERA_BASE.z)
+  camera.lookAt(LOOK_TARGET.x, isMobile ? 0.85 : LOOK_TARGET.y, LOOK_TARGET.z)
 
   const backdrop = createBackdrop()
   scene.add(backdrop)
 
   /* ── actors ───────────────────────────────────────────────────────── */
+  // on the stacked mobile layout the cell has to sit higher, or it hides
+  // behind the portrait and the copy
+  const mobileOffset = isMobile ? new THREE.Vector3(0.9, 2.5, -0.7) : new THREE.Vector3()
+  const eggCenter = EGG_CENTER.clone().add(mobileOffset)
+  const contactPoint = eggCenter.clone().addScaledVector(CONTACT_DIR, EGG_RADIUS)
+
   const oocyte = new Oocyte({ radius: EGG_RADIUS, quality })
-  oocyte.group.position.copy(EGG_CENTER)
+  oocyte.group.position.copy(eggCenter)
   oocyte.setContact(CONTACT_DIR)
   scene.add(oocyte.group)
 
   const spermCount = quality === 'mobile' ? 54 : 128
   const sperm = new SpermField({
     count: spermCount,
-    eggCenter: EGG_CENTER,
+    eggCenter,
     eggRadius: EGG_RADIUS,
     quality,
   })
@@ -214,7 +220,7 @@ export function createHeroScene(container) {
   /* ── fertilisation state, derived from cycle time ─────────────────── */
   const timeline = {
     contact(force = false) {
-      burst.trigger(CONTACT_POINT)
+      burst.trigger(contactPoint)
       burstProgress = 0
       if (force) burstProgress = 0
     },
@@ -225,7 +231,7 @@ export function createHeroScene(container) {
 
     // the committed cell starts its run
     if (t >= approachEnd && t < contactAt) {
-      if (!sperm.chosen.active) sperm.startFertilisation(CONTACT_POINT, CONTACT_DIR, TIMELINE.travel)
+      if (!sperm.chosen.active) sperm.startFertilisation(contactPoint, CONTACT_DIR, TIMELINE.travel)
       sperm.chosen.t = THREE.MathUtils.clamp((t - approachEnd) / TIMELINE.travel, 0, 1)
     } else if (t < approachEnd && prev >= approachEnd) {
       sperm.stopFertilisation()
@@ -294,6 +300,7 @@ export function createHeroScene(container) {
 
     // focus follows the swarm, so depth of field breathes instead of sitting still
     post.setFocus(7.1 + Math.sin(elapsed * 0.32) * 0.5)
+    if (post.bloom) post.bloom.strength = 0.6 + oocyte.uniforms.uFlash.value * 0.9
 
     if (fxMode === 'none') renderer.render(scene, camera)
     else post.render(elapsed)
@@ -420,7 +427,7 @@ export function createHeroScene(container) {
       prevCycleT = cycleT - 0.001
       applyCycle(cycleT, prevCycleT)
       if (cycleT > TIMELINE.approachEnd && cycleT < TIMELINE.contactAt) {
-        sperm.startFertilisation(CONTACT_POINT, CONTACT_DIR, TIMELINE.travel)
+        sperm.startFertilisation(contactPoint, CONTACT_DIR, TIMELINE.travel)
       }
       if (cycleT >= TIMELINE.contactAt) timeline.contact()
     },

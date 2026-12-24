@@ -103,9 +103,9 @@ void main() {
   col += vec3(1.0, 0.72, 0.42) * smoothstep(0.55, 0.98, 1.0 - ndv) * 0.045 * (0.5 + 0.5 * gran);
 
   // fertilisation
-  col += vec3(1.0, 0.92, 0.78) * vRing * 2.2;
-  col += vec3(1.0, 0.86, 0.66) * uFlash * 0.18;
-  col += vec3(1.0, 0.72, 0.45) * uContactGlow * exp(-vAng * 3.4) * 0.6;
+  col += vec3(1.0, 0.92, 0.78) * vRing * 3.4;
+  col += vec3(1.0, 0.86, 0.66) * uFlash * 0.05;
+  col += vec3(1.0, 0.72, 0.45) * uContactGlow * exp(-vAng * 4.5) * 1.4;
 
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
