@@ -34,9 +34,10 @@ body.admin-ready .admin-boot-banner {
   display: none;
 }
 
-body:not(.admin-ready) #admin-app button {
-  pointer-events: none;
-  opacity: 0.55;
+/* The panel stays clickable while the data loads. A click before then gets a
+short message from panelReady() instead of a dead button with no explanation. */
+body:not(.admin-ready) #admin-app .btn-primary {
+  box-shadow: 0 0 0 2px rgba(255, 179, 71, 0.45);
 }
 
 /* ─── Base Reset ─────────────────────────────────────── */

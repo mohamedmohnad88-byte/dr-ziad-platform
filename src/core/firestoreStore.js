@@ -105,6 +105,7 @@ export class FirestoreStore {
     this.data = emptyData();
     this.unsubscribers = [];
     this.pendingWrites = new Set();
+    this.lastWriteError = null;
     this.listeners = new Set();
     this.firstSnapshot = new Map();
   }
@@ -387,15 +388,28 @@ export class FirestoreStore {
 
     if (writes.length === 0) return;
 
-    const job = (async () => {
+    const runBatches = async () => {
       // Batches cap at 500 operations; small writes here, but stay safe.
       for (let i = 0; i < writes.length; i += 400) {
         const batch = writeBatch(this.db);
         writes.slice(i, i + 400).forEach((write) => write(batch));
         await batch.commit();
       }
+    };
+
+    this.lastWriteError = null;
+    const job = (async () => {
+      try {
+        await runBatches();
+      } catch (error) {
+        // One retry before giving up: a token refresh or a dropped socket often
+        // clears on the second try, and every write here is idempotent.
+        await new Promise((resolve) => setTimeout(resolve, 700));
+        await runBatches();
+      }
     })()
       .catch((error) => {
+        this.lastWriteError = error;
         console.error('[firestore] write failed', error);
         window.dispatchEvent(new CustomEvent('platform-write-error', { detail: error }));
       })
@@ -404,6 +418,17 @@ export class FirestoreStore {
       });
 
     this.pendingWrites.add(job);
+  }
+
+  /**
+   * Waits for every queued write to finish, then returns the last failure (or
+   * null). Callers use it to say "saved" only when it really was saved.
+   */
+  async whenIdle() {
+    while (this.pendingWrites.size > 0) {
+      await Promise.allSettled([...this.pendingWrites]);
+    }
+    return this.lastWriteError;
   }
 
   // ─── On-demand document reads (things a student may not subscribe to) ──

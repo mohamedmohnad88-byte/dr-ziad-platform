@@ -46,6 +46,42 @@ function promptInput(message, defaultValue = '', type = 'text') {
   return result === null ? undefined : result;
 }
 
+// A write the database refused must never look like it worked. Say what
+// happened, in words he can act on, instead of leaving the panel quiet.
+function describeWriteError(error) {
+  const code = String(error?.code || '');
+  if (code.includes('permission-denied')) return 'مفيش صلاحية للحفظ من الحساب ده';
+  if (code.includes('unauthenticated')) return 'الجلسة انتهت، سجّل دخول تاني';
+  if (code.includes('resource-exhausted')) return 'حد الاستخدام اليومي للقاعدة خلص';
+  if (code.includes('unavailable') || code.includes('offline') || code.includes('network'))
+    return 'مفيش اتصال بقاعدة البيانات';
+  return 'الخادم رفض الحفظ';
+}
+
+let lastWriteFailureAt = 0;
+function announceWriteFailure(error) {
+  const now = Date.now();
+  if (now - lastWriteFailureAt < 6000) return;
+  lastWriteFailureAt = now;
+  showToast(`مش اتحفظ: ${describeWriteError(error)}. جرّب تاني.`, 'error');
+}
+
+window.addEventListener('platform-write-error', (event) => announceWriteFailure(event.detail));
+
+// Shows the success message only after the queued write has actually landed.
+async function persist(successMessage) {
+  const store = app?.store;
+  if (store && typeof store.whenIdle === 'function') {
+    const error = await store.whenIdle();
+    if (error) {
+      announceWriteFailure(error);
+      return false;
+    }
+  }
+  showToast(successMessage);
+  return true;
+}
+
 function formatDate(iso) {
   return new Date(iso).toLocaleDateString('ar-EG', { year: 'numeric', month: '2-digit', day: '2-digit' });
 }
@@ -138,9 +174,9 @@ function handleStudentAction(action, id) {
   if (action === 'delete-student') {
     if (confirmAction(`هل تريد حذف الطالب "${student.name}" نهائياً؟`)) {
       app.repo.deleteStudent(id);
-      showToast('تم حذف الطالب بنجاح');
       refreshStudentsTable();
       refreshDashboard();
+      persist('تم حذف الطالب بنجاح');
     }
   } else if (action === 'toggle-student') {
     const newStatus = student.status === 'active' ? 'inactive' : 'active';
@@ -350,7 +386,7 @@ function refreshLessonsList() {
     .join('');
 }
 
-function addLesson() {
+async function addLesson() {
   if (!panelReady()) return;
   const title = promptInput('عنوان الدرس');
   if (!title) return;
@@ -370,13 +406,13 @@ function addLesson() {
     media: { youtubeId, mp4Url },
   });
 
-  showToast('تم إنشاء الدرس بنجاح');
   refreshLessonsList();
   refreshAttendanceSelect();
   refreshDashboard();
+  await persist('تم إنشاء الدرس بنجاح');
 }
 
-function editLesson(lesson) {
+async function editLesson(lesson) {
   const title = promptInput('العنوان', lesson.title);
   if (title === undefined) return;
   const description = promptInput('الوصف', lesson.description) ?? lesson.description;
@@ -397,9 +433,9 @@ function editLesson(lesson) {
     status,
   });
 
-  showToast('تم تحديث الدرس');
   refreshLessonsList();
   refreshAttendanceSelect();
+  await persist('تم تحديث الدرس');
 }
 
 function deleteLesson(id) {
@@ -407,7 +443,6 @@ function deleteLesson(id) {
   if (!lesson) return;
   if (confirmAction(`هل تريد حذف الدرس "${lesson.title}"؟ سيتم حذف الحضور والمشتريات المرتبطة به.`)) {
     app.repo.deleteLesson(id);
-    showToast('تم حذف الدرس');
     refreshLessonsList();
     refreshAttendanceSelect();
     if (selectedAttendanceLesson === id) {
@@ -415,6 +450,7 @@ function deleteLesson(id) {
       refreshAttendanceTable();
     }
     refreshDashboard();
+    persist('تم حذف الدرس');
   }
 }
 
