@@ -7,7 +7,7 @@ const UP = new THREE.Vector3(0, 1, 0)
 const HEAD_LEN = 0.112
 const NECK_END = -0.118
 const MID_END = -0.222
-const TAIL_END = -0.80
+const TAIL_END = -0.66
 
 /**
  * Builds one sperm cell in local space: head at the origin pointing +Z,
