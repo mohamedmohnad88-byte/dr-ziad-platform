@@ -213,6 +213,7 @@ export function createHeroScene(container) {
   /* ── input state ──────────────────────────────────────────────────── */
   const pointer = { x: 0, y: 0, tx: 0, ty: 0 }
   let scrollProgress = 0
+  let pinRange = 0
   let cycleT = 0
   let prevCycleT = 0
   let burstProgress = 1
@@ -233,8 +234,8 @@ export function createHeroScene(container) {
   const onScroll = () => {
     const hero = document.getElementById('hero')
     const h = hero ? hero.offsetHeight : window.innerHeight
-    scrollProgress = Math.min(1, Math.max(0, window.scrollY / Math.max(1, h * 0.9)))
-    container.style.opacity = String(1 - scrollProgress * 0.72)
+    const range = pinRange > 0 ? pinRange : h * 0.9
+    scrollProgress = Math.min(1, Math.max(0, window.scrollY / Math.max(1, range)))
   }
 
   /* ── scroll beat: the exit from the hero is a push-in ─────────────── */
@@ -255,10 +256,12 @@ export function createHeroScene(container) {
     camera.position.z = THREE.MathUtils.lerp(CAMERA_BASE.z, isMobile ? 3.5 : 2.45, e)
     camera.position.x = THREE.MathUtils.lerp(driftX, eggCenter.x + 0.30, e)
     camera.position.y = THREE.MathUtils.lerp(driftY, eggCenter.y + 0.12, e)
+    // the aim settles earlier than the dolly, so the contact lands dead centre
+    const eAim = THREE.MathUtils.smoothstep(Math.min(1, p / 0.58), 0, 1)
     camera.lookAt(
-      THREE.MathUtils.lerp(LOOK_TARGET.x + pointer.x * 0.12, contactPoint.x, e),
-      THREE.MathUtils.lerp(LOOK_TARGET.y - pointer.y * 0.07, contactPoint.y, e),
-      THREE.MathUtils.lerp(LOOK_TARGET.z, contactPoint.z, e),
+      THREE.MathUtils.lerp(LOOK_TARGET.x + pointer.x * 0.12, contactPoint.x, eAim),
+      THREE.MathUtils.lerp(LOOK_TARGET.y - pointer.y * 0.07, contactPoint.y, eAim),
+      THREE.MathUtils.lerp(LOOK_TARGET.z, contactPoint.z, eAim),
     )
 
     // the swarm clears, so the subject is alone on screen for the beat
@@ -482,6 +485,19 @@ export function createHeroScene(container) {
     observer.observe(hero)
   }
 
+  /* ── pin the stage for the beat (desktop, motion allowed, scene live) ── */
+  const stage = document.querySelector('[data-hero-stage]')
+  const pinned = Boolean(stage) && !isMobile && !reducedMotion
+  if (pinned) {
+    stage.classList.add('is-pinned')
+    // the extra viewport is the beat's scroll room, nothing else moves
+    PUSH.start = 0.02
+    PUSH.span = 0.74
+    PUSH.contactAt = 0.70
+    pinRange = Math.max(1, stage.offsetHeight - window.innerHeight)
+  }
+  onScroll()
+
   const onVisibility = () => {
     pageVisible = !document.hidden
     sync()
@@ -499,6 +515,7 @@ export function createHeroScene(container) {
       renderer.setPixelRatio(pixelRatio)
       renderer.setSize(w, h)
       post.setSize(w, h, pixelRatio)
+      if (pinned && stage) pinRange = Math.max(1, stage.offsetHeight - window.innerHeight)
     }, 140)
   }
   window.addEventListener('resize', onResize)

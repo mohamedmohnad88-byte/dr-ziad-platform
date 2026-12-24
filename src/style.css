@@ -738,3 +738,22 @@ footer p:last-child {
   .hero { padding: 6rem 1.25rem 4rem; }
   .doctor .section-inner { grid-template-columns: 1fr; gap: 2.5rem; }
 }
+
+/* ── hero push-in stage ───────────────────────────────────────────────
+   The stage is only pinned when the scene is live: desktop, motion allowed
+   and WebGL present. Otherwise it stays a plain block and the page behaves
+   exactly as before. */
+.hero-stage {
+  position: relative;
+}
+@media (min-width: 861px) {
+  .hero-stage.is-pinned {
+    height: 200vh;
+  }
+  .hero-stage.is-pinned > .hero {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    min-height: 100vh;
+  }
+}
