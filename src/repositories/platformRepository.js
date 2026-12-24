@@ -1,10 +1,11 @@
 import { MemoryDataStore } from '../core/dataStore.js';
+import { generateId, generateRechargeCode } from '../core/ids.js';
 import {
-  generateId,
-  generateStudentCode,
-  generatePin,
-  generateRechargeCode,
-} from '../core/ids.js';
+  normalizePhone,
+  normalizeStudentCode,
+  phonesMatch,
+} from '../core/validation.js';
+import { StudentCodeRequiredError, StudentCodeTakenError } from '../core/errors.js';
 
 export class PlatformRepository {
   constructor(dataStore = null) {
@@ -58,18 +59,44 @@ export class PlatformRepository {
   }
 
   findStudentByCode(code) {
-    const normalized = String(code || '').trim().toUpperCase();
-    return this.listStudents().find((s) => String(s.code).toUpperCase() === normalized) || null;
+    const normalized = normalizeStudentCode(code);
+    if (!normalized) return null;
+    return this.listStudents().find((s) => normalizeStudentCode(s.code) === normalized) || null;
   }
 
-  createStudent({ name, pin, phone, notes, status = 'active' } = {}) {
-    const code = generateStudentCode();
+  isStudentCodeTaken(code, exceptId = null) {
+    const target = normalizeStudentCode(code);
+    if (!target) return false;
+    return this.listStudents().some(
+      (student) =>
+        normalizeStudentCode(student.code) === target &&
+        (exceptId === null || String(student.id) !== String(exceptId)),
+    );
+  }
+
+  findStudentsByPhone(phone) {
+    return this.listStudents().filter(
+      (student) => phonesMatch(student.guardianPhone, phone) || phonesMatch(student.phone, phone),
+    );
+  }
+
+  // The student's password is the guardian's phone, falling back to the student's own number.
+  getStudentLoginPhone(student) {
+    if (!student) return '';
+    return normalizePhone(student.guardianPhone) || normalizePhone(student.phone) || '';
+  }
+
+  createStudent({ name, code, guardianPhone = '', phone = '', notes = '', status = 'active' } = {}) {
+    const normalizedCode = normalizeStudentCode(code);
+    if (!normalizedCode) throw new StudentCodeRequiredError();
+    if (this.isStudentCodeTaken(normalizedCode)) throw new StudentCodeTakenError();
+
     const created = {
       id: generateId('student'),
-      code,
+      code: normalizedCode,
       name: name?.trim() || 'طالب جديد',
-      pin: pin || generatePin(),
-      phone: phone || '',
+      guardianPhone: normalizePhone(guardianPhone),
+      phone: normalizePhone(phone),
       notes: notes || '',
       status,
       joined: new Date().toISOString().split('T')[0],
@@ -84,9 +111,21 @@ export class PlatformRepository {
   updateStudent(id, updates) {
     const student = this.getById('students', id);
     if (!student) return null;
+
     const safeUpdates = { ...updates };
-    if (safeUpdates.code === undefined) safeUpdates.code = student.code;
-    if (safeUpdates.pin === undefined) safeUpdates.pin = student.pin;
+
+    if (safeUpdates.code === undefined) {
+      safeUpdates.code = student.code;
+    } else {
+      const normalizedCode = normalizeStudentCode(safeUpdates.code);
+      if (!normalizedCode) throw new StudentCodeRequiredError();
+      if (this.isStudentCodeTaken(normalizedCode, id)) throw new StudentCodeTakenError();
+      safeUpdates.code = normalizedCode;
+    }
+
+    if (safeUpdates.guardianPhone !== undefined) safeUpdates.guardianPhone = normalizePhone(safeUpdates.guardianPhone);
+    if (safeUpdates.phone !== undefined) safeUpdates.phone = normalizePhone(safeUpdates.phone);
+
     const updated = this.update('students', id, safeUpdates);
     return updated;
   }
