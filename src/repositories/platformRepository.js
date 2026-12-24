@@ -388,6 +388,21 @@ export class PlatformRepository {
     return codes;
   }
 
+  // Only an unused code may be removed: a used one is the other half of a wallet
+  // credit, and deleting it would break that trail.
+  deleteRechargeCode(codeId) {
+    const id = String(codeId || '').trim().toUpperCase();
+    const existing = this.getRechargeCode(id);
+    if (!existing) return null;
+    if (existing.status === 'used' || existing.used === true) return null;
+    this.store.update((data) => {
+      data.rechargeCodes = data.rechargeCodes.filter(
+        (code) => String(code.id) !== String(codeId) && String(code.code).toUpperCase() !== id,
+      );
+    });
+    return existing;
+  }
+
   markRechargeCodeUsed(code, studentId) {
     const normalized = String(code || '').trim().toUpperCase();
     const now = new Date().toISOString();

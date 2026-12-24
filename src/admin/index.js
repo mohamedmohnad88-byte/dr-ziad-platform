@@ -529,6 +529,11 @@ function refreshRechargeTable() {
         </div>
         <div>${student?.name || '—'}</div>
         <div>${formatDate(c.createdAt)}</div>
+        <div class="student-actions">
+          ${c.status === 'used'
+            ? '<span class="muted-note">مستخدم — بيتحفظ</span>'
+            : `<button class="action-btn danger" data-action="delete-code" data-id="${c.id}">حذف</button>`}
+        </div>
       </div>`;
     })
     .join('');
@@ -585,6 +590,38 @@ function purgeTransactions() {
   refreshDashboard();
 }
 
+// One row at a time. Deleting a transaction removes the record only: the wallet
+// balance is never touched by this, which is his rule.
+function deleteTransaction(id) {
+  if (!panelReady()) return;
+  const row = app.repo.listTransactions().find((t) => String(t.id) === String(id));
+  if (!row) return;
+  const student = app.repo.getStudent(row.studentId);
+  const label = row.type === 'recharge' ? 'شحن' : 'شراء';
+  if (!confirmAction(`حذف معاملة ${label} بمبلغ ${row.amount} ج.م${student ? ` للطالب ${student.name}` : ''}؟ الرصيد مش هيتغير.`)) {
+    return;
+  }
+  app.repo.deleteTransactions([id]);
+  refreshTransactionsTable();
+  refreshDashboard();
+  persist('تم حذف المعاملة. الرصيد زي ما هو.');
+}
+
+function deleteRechargeCode(id) {
+  if (!panelReady()) return;
+  const code = app.recharge.listCodes().find((c) => String(c.id) === String(id));
+  if (!code) return;
+  if (code.status === 'used') {
+    showToast('الكود ده مستخدم في شحن رصيد، مش بيتحذف.', 'error');
+    return;
+  }
+  if (!confirmAction(`حذف كود الشحن ${code.code} (${code.amount} ج.م)؟`)) return;
+  app.repo.deleteRechargeCode(id);
+  refreshRechargeTable();
+  refreshDashboard();
+  persist('تم حذف كود الشحن');
+}
+
 // ─── Transactions ─────────────────────────────────────────────────────────
 
 function refreshTransactionsTable() {
@@ -612,6 +649,9 @@ function refreshTransactionsTable() {
         <div>${student?.name || '—'}</div>
         <div>${t.balanceAfter !== null ? t.balanceAfter + ' ج.م' : '—'}</div>
         <div>${formatDateTime(t.createdAt)}</div>
+        <div class="student-actions">
+          <button class="action-btn danger" data-action="delete-transaction" data-id="${t.id}">حذف</button>
+        </div>
       </div>`;
     })
     .join('');
@@ -897,6 +937,14 @@ function startDashboard() {
 
   // Transactions
   document.getElementById('transaction-search').addEventListener('input', refreshTransactionsTable);
+  document.getElementById('transactions-table').addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-action="delete-transaction"]');
+    if (btn) deleteTransaction(btn.dataset.id);
+  });
+  document.getElementById('recharge-table').addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-action="delete-code"]');
+    if (btn) deleteRechargeCode(btn.dataset.id);
+  });
 
   // Resources
   document.getElementById('add-resource-btn').addEventListener('click', addResource);

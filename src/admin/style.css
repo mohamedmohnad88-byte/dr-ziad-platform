@@ -582,3 +582,16 @@ main {
 }
 .admin-login-link:hover { color: var(--admin-cyan); }
 .admin-login-card[hidden] { display: none; }
+
+/* A control that deletes things says so, in words, before the button. */
+.control-label {
+  font-size: 0.85rem;
+  color: var(--admin-text-muted);
+  white-space: nowrap;
+}
+/* Used codes keep their row; this says why it has no delete button. */
+.muted-note {
+  font-size: 0.78rem;
+  color: var(--admin-text-muted);
+  white-space: nowrap;
+}
