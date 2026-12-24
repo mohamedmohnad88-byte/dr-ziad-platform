@@ -77,13 +77,17 @@ void main() {
   // light scattering through tissue: no circular outline, the front is eaten
   // away unevenly and the falloff is soft in both directions from the membrane
   float grain = 0.55 + 0.45 * n2(d * 4.0 + vec2(uTime * 0.7, uTime * 0.4));
-  float inner = exp(-pow(r / (0.42 + 0.30 * grain), 1.5));
-  float outer = exp(-pow(r / (0.95 + 0.45 * grain), 2.1)) * 0.42;
-  // the plane must not show its own edge
+  // light in living tissue: a small hot near-white core, amber as it spreads,
+  // then gold trailing off. it has to fall off, not sit at one density
+  float hot = exp(-pow(r / (0.15 + 0.09 * grain), 1.2));
+  float warm = exp(-pow(r / (0.48 + 0.24 * grain), 2.0)) * 0.42;
+  float trail = exp(-r / (0.85 + 0.40 * grain)) * 0.16;
   float edge = 1.0 - smoothstep(0.55, 0.98, r);
-  float a = (inner + outer) * grain * uIntensity * edge;
+  float a = (hot + warm + trail) * grain * uIntensity * edge;
 
-  vec3 col = mix(vec3(1.0, 0.60, 0.28), vec3(1.0, 0.93, 0.84), clamp(inner * inner, 0.0, 1.0));
+  vec3 col = vec3(1.0, 0.97, 0.92) * hot * 1.15;
+  col += vec3(1.0, 0.66, 0.30) * warm;
+  col += vec3(0.95, 0.45, 0.16) * trail;
   gl_FragColor = vec4(col * a, a);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

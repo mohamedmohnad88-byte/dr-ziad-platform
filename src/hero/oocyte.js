@@ -265,16 +265,18 @@ void main() {
   // light passes through a corona cell: dense warm core, pale transmitted edge
   float ndv = clamp(dot(N, V), 0.0, 1.0);
   float core = pow(ndv, 1.35);
-  vec3 deep = mix(vec3(0.30, 0.085, 0.065), vec3(0.52, 0.17, 0.09), vTint);
-  vec3 pale = vec3(0.95, 0.60, 0.40);
-  vec3 col = mix(pale * 0.55, deep, core);
-  col *= 0.30 + 0.95 * key;
-  col += pale * pow(1.0 - ndv, 2.6) * 0.55;
+  // pale, translucent cells lit from behind: you see through them, they are
+  // never darker than the zona they sit on
+  vec3 deep = mix(vec3(0.60, 0.31, 0.20), vec3(0.74, 0.44, 0.27), vTint);
+  vec3 pale = vec3(1.0, 0.80, 0.60);
+  vec3 col = mix(pale * 0.72, deep, core * 0.75);
+  col *= 0.42 + 0.85 * key;
+  col += pale * pow(1.0 - ndv, 2.2) * 0.85;
   col += uRimColor * pow(rim, 2.2) * 0.10;
   col += vec3(1.0, 0.82, 0.58) * vReact * 0.18;
 
   // translucency: the silhouette dissolves instead of ending on a hard rim
-  float alpha = mix(0.20, 0.82, core) * mix(0.78, 1.0, vTint);
+  float alpha = mix(0.13, 0.58, core) * mix(0.82, 1.0, vTint);
   alpha *= smoothstep(0.0, 0.22, ndv);
   alpha *= 0.55 + 0.45 * (0.6 + 0.4 * key);
 
