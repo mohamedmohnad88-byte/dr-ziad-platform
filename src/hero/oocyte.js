@@ -105,14 +105,17 @@ void main() {
   col += vec3(1.0, 0.44, 0.15) * fres * 1.25 * (0.55 + 0.9 * gran);
   col += vec3(1.0, 0.62, 0.34) * pow(1.0 - ndv, 8.0) * 0.26;
 
-  // directional light
-  float key = clamp(dot(N, uKeyDir) * 0.5 + 0.5, 0.0, 1.0);
-  key = pow(key, 1.35);
-  float rim = clamp(dot(N, uRimDir) * 0.5 + 0.5, 0.0, 1.0);
-  rim = pow(rim, 2.6);
+  // directional light: a real key with a terminator and a dark side, not a
+  // uniform wash. lit side, shadow side, and a cool rim to cut the silhouette
+  float ndl = dot(N, uKeyDir);
+  float key = pow(clamp(ndl, 0.0, 1.0), 0.85);
+  float term = smoothstep(-0.42, 0.62, ndl);
+  float bounce = clamp(dot(N, normalize(vec3(-uKeyDir.x, -0.15, -uKeyDir.z))), 0.0, 1.0) * 0.14;
+  float rim = pow(clamp(dot(N, uRimDir), 0.0, 1.0), 2.4);
 
-  col *= 0.88 + 0.16 * key;
-  col += uRimColor * rim * 0.10;
+  col *= 0.26 + 1.62 * key * term + bounce;
+  col += uKeyColor * pow(key, 3.2) * 0.16 * (0.35 + 0.65 * thickness);
+  col += uRimColor * rim * 0.42;
 
   // wet specular on the vitelline membrane
   vec3 H = normalize(uKeyDir + V);
@@ -176,10 +179,15 @@ void main() {
   float stri = fbm2(vec3(p.x * 17.0, p.y * 17.0, p.z * 4.2) + vec3(0.0, 0.0, uTime * 0.02));
   float haze = 0.5 + 0.5 * fbm2(p * 5.0 + vec3(uTime * 0.03));
 
-  float a = (0.004 + 0.5 * fres) * (0.4 + 0.6 * stri) * (0.6 + 0.7 * haze);
+  // gelatinous, not plastic: thickness varies, the thin patches go nearly
+  // clear and the edges catch the rim light
+  float thick = 0.55 + 0.55 * fbm2(p * 6.4 + vec3(0.0, uTime * 0.01, 0.0));
+  float a = (0.012 + 0.40 * fres) * thick * (0.45 + 0.55 * stri) * (0.55 + 0.65 * haze);
   a += uFlash * 0.10 * fres;
 
-  vec3 col = mix(vec3(0.55, 0.26, 0.12), uRimColor * 0.6, 0.4) * (0.4 + 1.4 * fres);
+  vec3 col = mix(vec3(0.86, 0.58, 0.30), vec3(1.0, 0.86, 0.64), clamp(fres, 0.0, 1.0));
+  col *= 0.22 + 1.25 * fres;
+  col += uRimColor * pow(fres, 1.4) * 0.38;
 
   gl_FragColor = vec4(col, a);
   #include <tonemapping_fragment>

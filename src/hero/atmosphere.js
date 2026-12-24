@@ -49,7 +49,7 @@ void main() {
   float r = length(d) * 2.0;
 
   float radius = uProgress * 0.98;
-  float w = 0.018 + 0.045 * uProgress;
+  float w = 0.060 + 0.075 * uProgress;
   float ring = exp(-pow((r - radius) / w, 2.0));
   float inner = exp(-pow((r - radius * 0.62) / (w * 6.0), 2.0)) * 0.12;
 
@@ -62,14 +62,29 @@ void main() {
 
 const FLASH_FRAG = /* glsl */ `
 uniform float uIntensity;
+uniform float uTime;
 varying vec2 vUv;
+
+// cheap value noise: enough to break the outline, cheap enough for a beat
+float n2(vec2 p) {
+  return 0.5 + 0.5 * sin(p.x * 7.3 + p.y * 5.1) * sin(p.x * 3.7 - p.y * 8.9);
+}
+
 void main() {
   vec2 d = vUv - 0.5;
   float r = length(d) * 2.0;
-  float core = exp(-r * r * 26.0);
-  float halo = exp(-r * r * 5.0) * 0.25;
-  float a = (core + halo) * uIntensity;
-  gl_FragColor = vec4(vec3(1.0, 0.95, 0.86) * a, a);
+
+  // light scattering through tissue: no circular outline, the front is eaten
+  // away unevenly and the falloff is soft in both directions from the membrane
+  float grain = 0.55 + 0.45 * n2(d * 4.0 + vec2(uTime * 0.7, uTime * 0.4));
+  float inner = exp(-pow(r / (0.42 + 0.30 * grain), 1.5));
+  float outer = exp(-pow(r / (0.95 + 0.45 * grain), 2.1)) * 0.42;
+  // the plane must not show its own edge
+  float edge = 1.0 - smoothstep(0.55, 0.98, r);
+  float a = (inner + outer) * grain * uIntensity * edge;
+
+  vec3 col = mix(vec3(1.0, 0.60, 0.28), vec3(1.0, 0.93, 0.84), clamp(inner * inner, 0.0, 1.0));
+  gl_FragColor = vec4(col * a, a);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }
@@ -136,7 +151,7 @@ export function createAtmosphere({ quality = 'desktop' } = {}) {
     uniforms: {
       uProgress: { value: 1 },
       uColor: { value: new THREE.Color(0xfff0d8) },
-      uIntensity: { value: 2.2 },
+      uIntensity: { value: 0.55 },
     },
     transparent: true,
     depthWrite: false,
@@ -151,7 +166,7 @@ export function createAtmosphere({ quality = 'desktop' } = {}) {
   group.add(ring)
 
   const ring2 = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), ringMat.clone())
-  ring2.material.uniforms.uIntensity.value = 0.4
+  ring2.material.uniforms.uIntensity.value = 0.16
   ring2.visible = false
   ring2.frustumCulled = false
   ring2.renderOrder = 998
@@ -160,7 +175,7 @@ export function createAtmosphere({ quality = 'desktop' } = {}) {
   const flashMat = new THREE.ShaderMaterial({
     vertexShader: SIMPLE_VERT,
     fragmentShader: FLASH_FRAG,
-    uniforms: { uIntensity: { value: 0 } },
+    uniforms: { uIntensity: { value: 0 }, uTime: { value: 0 } },
     transparent: true,
     depthWrite: false,
     depthTest: false,
@@ -194,9 +209,10 @@ export function createAtmosphere({ quality = 'desktop' } = {}) {
     update(time, dt) {
       for (const s of shafts) s.material.uniforms.uTime.value = time
       if (flash.visible) {
-        const f = Math.max(0, 1 - ringTime / 0.16)
-        flashMat.uniforms.uIntensity.value = f * f * 2.4
-        flash.scale.setScalar(0.34 + ringTime * 1.5)
+        const f = Math.max(0, 1 - ringTime / 0.34)
+        flashMat.uniforms.uIntensity.value = f * f * 1.9
+        flashMat.uniforms.uTime.value = ringTime
+        flash.scale.setScalar(0.55 + ringTime * 2.4)
         if (f <= 0) flash.visible = false
       }
       if (ringTime < 99) {
