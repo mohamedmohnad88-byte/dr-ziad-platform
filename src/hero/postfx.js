@@ -87,9 +87,9 @@ export function createPostPipeline(renderer, scene, camera, { quality = 'desktop
   const bloom = useBloom
     ? new UnrealBloomPass(
         new THREE.Vector2(size.x, size.y),
-        quality === 'mobile' ? 0.34 : 0.44,
+        quality === 'mobile' ? 0.32 : 0.40,
         0.9,
-        1.12,
+        1.30,
       )
     : null
   if (bloom) composer.addPass(bloom)

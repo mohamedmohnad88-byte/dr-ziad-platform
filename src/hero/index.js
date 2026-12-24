@@ -433,7 +433,7 @@ export function createHeroScene(container) {
     const heroAgent = sperm.agents && sperm.agents[0]
     const focusTarget = sperm.chosen.active && heroAgent ? heroAgent.pos : eggCenter
     post.setFocus(camera.position.distanceTo(focusTarget))
-    if (post.bloom) post.bloom.strength = 0.46 + oocyte.uniforms.uFlash.value * 0.30
+    if (post.bloom) post.bloom.strength = 0.44 + oocyte.uniforms.uFlash.value * 0.10
 
     if (fxMode === 'none') renderer.render(scene, camera)
     else post.render(elapsed)

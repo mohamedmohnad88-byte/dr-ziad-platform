@@ -276,13 +276,13 @@ void main() {
   // through its middle, so the body is brightest there and dims to a soft
   // translucent skin at the edge. It is never darker than what is behind it.
   vec3 skin = mix(vec3(0.50, 0.30, 0.16), vec3(0.60, 0.38, 0.21), vTint);
-  vec3 body = mix(vec3(0.70, 0.46, 0.26), vec3(0.80, 0.56, 0.33), vTint);
+  vec3 body = mix(vec3(0.64, 0.40, 0.21), vec3(0.74, 0.49, 0.27), vTint);
   vec3 col = mix(skin, body, core);
   col *= 0.78 + 0.30 * key;
   // a cell is a volume: bright where the light passes through the middle,
   // falling away to a darker limb, so it never reads as a flat petal
   col *= 0.42 + 0.92 * smoothstep(0.0, 0.86, ndv);
-  col += vec3(1.0, 0.80, 0.52) * pow(core, 2.2) * 0.15;
+  col += vec3(1.0, 0.78, 0.48) * pow(core, 2.2) * 0.10;
   // a whisper of grazing edge so the cell has a skin, never a bright chip
   col += vec3(0.95, 0.72, 0.50) * pow(1.0 - ndv, 3.0) * 0.10 * (0.4 + 0.6 * pow(rim, 1.6));
   col += uRimColor * pow(rim, 3.0) * 0.02;
