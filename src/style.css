@@ -75,7 +75,7 @@ img { max-width: 100%; display: block; }
   inset: 0;
   pointer-events: none;
   background:
-    radial-gradient(78% 92% at 82% 44%, rgba(5, 6, 14, 0.9) 0%, rgba(5, 6, 14, 0.62) 34%, rgba(5, 6, 14, 0.24) 62%, rgba(5, 6, 14, 0) 84%),
+    radial-gradient(80% 94% at 84% 44%, rgba(5, 6, 14, 0.78) 0%, rgba(5, 6, 14, 0.5) 34%, rgba(5, 6, 14, 0.18) 62%, rgba(5, 6, 14, 0) 84%),
     linear-gradient(180deg, rgba(5, 6, 14, 0.82) 0%, rgba(5, 6, 14, 0.18) 26%, rgba(5, 6, 14, 0.28) 62%, rgba(5, 6, 14, 0.94) 100%),
     linear-gradient(90deg, rgba(5, 6, 14, 0.55) 0%, rgba(5, 6, 14, 0.1) 22%, rgba(5, 6, 14, 0) 46%);
 }

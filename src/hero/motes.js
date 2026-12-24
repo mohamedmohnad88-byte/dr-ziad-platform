@@ -178,7 +178,7 @@ export function createFertilisationBurst({ count = 900, quality = 'desktop' } = 
     uniforms: {
       uTime: { value: 0 },
       uPixelRatio: { value: 1 },
-      uScale: { value: 1.6 },
+      uScale: { value: 1.1 },
       uOrigin: { value: new THREE.Vector3() },
       uBurst: { value: 0 },
       uRadial: { value: 1 },

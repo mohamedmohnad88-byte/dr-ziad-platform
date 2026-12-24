@@ -1,0 +1,185 @@
+import * as THREE from 'three'
+import { NOISE } from './shaders.js'
+
+const SHAFT_VERT = /* glsl */ `
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}
+`
+
+const SHAFT_FRAG = /* glsl */ `
+${NOISE}
+
+uniform float uTime;
+uniform vec3 uColor;
+uniform float uIntensity;
+uniform float uSeed;
+
+varying vec2 vUv;
+
+void main() {
+  vec2 uv = vUv;
+
+  // a soft cone of light: bright along its spine, feathered at the edges
+  float across = smoothstep(0.22, 0.5, uv.x) * smoothstep(0.78, 0.5, uv.x);
+  float along = smoothstep(0.0, 0.45, uv.y) * smoothstep(1.0, 0.6, uv.y);
+  float body = across * along;
+
+  // slow volumetric breakup
+  float n = fbm2(vec3(uv.x * 3.2 + uSeed, uv.y * 1.6 - uTime * 0.05, uTime * 0.04));
+  float veil = 0.55 + 0.45 * n;
+
+  float a = body * veil * uIntensity;
+  gl_FragColor = vec4(uColor * a, a);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`
+
+const RING_FRAG = /* glsl */ `
+uniform float uProgress;
+uniform vec3 uColor;
+uniform float uIntensity;
+varying vec2 vUv;
+
+void main() {
+  vec2 d = vUv - 0.5;
+  float r = length(d) * 2.0;
+
+  float radius = uProgress * 0.98;
+  float w = 0.045 + 0.14 * uProgress;
+  float ring = exp(-pow((r - radius) / w, 2.0));
+  float inner = exp(-pow((r - radius * 0.62) / (w * 4.0), 2.0)) * 0.22;
+
+  float a = (ring + inner) * (1.0 - smoothstep(0.45, 1.0, uProgress));
+  gl_FragColor = vec4(uColor * a * uIntensity, a * uIntensity);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`
+
+const SIMPLE_VERT = /* glsl */ `
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}
+`
+
+function shaft({ width, height, intensity, seed, color, position, rotation }) {
+  const mat = new THREE.ShaderMaterial({
+    vertexShader: SHAFT_VERT,
+    fragmentShader: SHAFT_FRAG,
+    uniforms: {
+      uTime: { value: 0 },
+      uColor: { value: new THREE.Color(color) },
+      uIntensity: { value: intensity },
+      uSeed: { value: seed },
+    },
+    transparent: true,
+    depthWrite: false,
+    depthTest: false,
+    blending: THREE.AdditiveBlending,
+  })
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, height), mat)
+  mesh.position.copy(position)
+  mesh.rotation.set(rotation[0], rotation[1], rotation[2])
+  mesh.frustumCulled = false
+  mesh.renderOrder = -5
+  return mesh
+}
+
+/**
+ * Volumetric light through the medium, plus the fertilisation shockwave.
+ */
+export function createAtmosphere({ quality = 'desktop' } = {}) {
+  const group = new THREE.Group()
+  const shafts = []
+
+  const configs =
+    quality === 'mobile'
+      ? [
+          { width: 14, height: 8, intensity: 0.22, seed: 4.3, color: 0xbfd8ff, position: [3.4, 3.4, -5], rotation: [0, -0.34, -0.5] },
+        ]
+      : [
+          { width: 13, height: 8, intensity: 0.26, seed: 4.3, color: 0xbfd8ff, position: [3.6, 3.3, -4.6], rotation: [0, -0.34, -0.5] },
+          { width: 18, height: 9, intensity: 0.16, seed: 7.1, color: 0x8fb6ff, position: [6.4, -0.4, -8.5], rotation: [0, -0.5, 0.28] },
+        ]
+
+  for (const c of configs) {
+    const s = shaft({ ...c, position: new THREE.Vector3(...c.position) })
+    shafts.push(s)
+    group.add(s)
+  }
+
+  // ── shockwave ring, aligned to the membrane normal ───────────────────
+  const ringMat = new THREE.ShaderMaterial({
+    vertexShader: SIMPLE_VERT,
+    fragmentShader: RING_FRAG,
+    uniforms: {
+      uProgress: { value: 1 },
+      uColor: { value: new THREE.Color(0xfff0d8) },
+      uIntensity: { value: 0.75 },
+    },
+    transparent: true,
+    depthWrite: false,
+    depthTest: true,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+  })
+  const ring = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), ringMat)
+  ring.visible = false
+  ring.frustumCulled = false
+  ring.renderOrder = 4
+  group.add(ring)
+
+  const ring2 = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), ringMat.clone())
+  ring2.material.uniforms.uIntensity.value = 0.4
+  ring2.visible = false
+  ring2.frustumCulled = false
+  ring2.renderOrder = 4
+  group.add(ring2)
+
+  let ringTime = 99
+
+  return {
+    object: group,
+    triggerShockwave(position, normal, scale = 2.6) {
+      ring.position.copy(position)
+      ring2.position.copy(position)
+      const look = position.clone().add(normal)
+      ring.lookAt(look)
+      ring2.lookAt(look)
+      ring.scale.setScalar(scale)
+      ring2.scale.setScalar(scale * 1.9)
+      ring.visible = true
+      ring2.visible = true
+      ringTime = 0
+    },
+    update(time, dt) {
+      for (const s of shafts) s.material.uniforms.uTime.value = time
+      if (ringTime < 99) {
+        ringTime += dt
+        const p1 = Math.min(1, ringTime / 1.15)
+        const p2 = Math.min(1, ringTime / 2.0)
+        ring.material.uniforms.uProgress.value = p1
+        ring2.material.uniforms.uProgress.value = p2
+        if (p1 >= 1) ring.visible = false
+        if (p2 >= 1) {
+          ring2.visible = false
+          ringTime = 99
+        }
+      }
+    },
+    dispose() {
+      group.traverse((o) => {
+        if (o.isMesh) {
+          o.geometry.dispose()
+          o.material.dispose()
+        }
+      })
+    },
+  }
+}

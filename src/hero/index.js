@@ -3,6 +3,7 @@ import { SpermField } from './sperm.js'
 import { Oocyte } from './oocyte.js'
 import { createAmbientMotes, createFertilisationBurst } from './motes.js'
 import { createPostPipeline } from './postfx.js'
+import { createAtmosphere } from './atmosphere.js'
 
 /* ── Scene constants ──────────────────────────────────────────────────── */
 
@@ -95,6 +96,23 @@ function createBackdrop() {
   return mesh
 }
 
+const TIERS = {
+  high: { sperm: 240, corona: 460, motes: 620, dpr: 1.75, dof: true, tailSeg: 110, radial: 12 },
+  mid: { sperm: 170, corona: 320, motes: 440, dpr: 1.5, dof: true, tailSeg: 84, radial: 10 },
+  low: { sperm: 80, corona: 180, motes: 240, dpr: 1.25, dof: false, tailSeg: 60, radial: 8 },
+}
+
+function detectTier() {
+  const smallScreen =
+    window.matchMedia('(max-width: 860px)').matches ||
+    (navigator.maxTouchPoints > 1 && window.innerWidth < 1100)
+  const mem = navigator.deviceMemory || 8
+  const cores = navigator.hardwareConcurrency || 4
+  if (smallScreen) return mem <= 3 || cores <= 4 ? 'low' : 'mid'
+  if (mem >= 8 && cores >= 8) return 'high'
+  return 'mid'
+}
+
 function supportsWebGL() {
   try {
     const canvas = document.createElement('canvas')
@@ -117,9 +135,12 @@ export function createHeroScene(container) {
     window.matchMedia('(max-width: 860px)').matches ||
     (navigator.maxTouchPoints > 1 && window.innerWidth < 1100)
 
+  const tier = new URLSearchParams(window.location.search).get('tier') || detectTier()
+  const cfg = TIERS[tier] || TIERS.mid
   const quality = isMobile ? 'mobile' : 'desktop'
-  const dprCap = isMobile ? 1.5 : 1.85
-  const pixelRatio = Math.min(window.devicePixelRatio || 1, dprCap)
+  let dprScale = 1
+  const basePixelRatio = Math.min(window.devicePixelRatio || 1, cfg.dpr)
+  let pixelRatio = basePixelRatio
 
   /* ── renderer ─────────────────────────────────────────────────────── */
   const captureMode = new URLSearchParams(window.location.search).get('capture') === '1'
@@ -142,7 +163,7 @@ export function createHeroScene(container) {
   /* ── scene / camera ───────────────────────────────────────────────── */
   const scene = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(32, window.innerWidth / window.innerHeight, 0.1, 160)
-  camera.position.copy(CAMERA_BASE).setZ(isMobile ? 9.9 : CAMERA_BASE.z)
+  camera.position.copy(CAMERA_BASE).setZ(isMobile ? 12.2 : CAMERA_BASE.z)
   camera.lookAt(LOOK_TARGET.x, isMobile ? 0.85 : LOOK_TARGET.y, LOOK_TARGET.z)
 
   const backdrop = createBackdrop()
@@ -151,16 +172,19 @@ export function createHeroScene(container) {
   /* ── actors ───────────────────────────────────────────────────────── */
   // on the stacked mobile layout the cell has to sit higher, or it hides
   // behind the portrait and the copy
-  const mobileOffset = isMobile ? new THREE.Vector3(0.9, 2.5, -0.7) : new THREE.Vector3()
+  const mobileOffset = isMobile ? new THREE.Vector3(1.15, 1.9, -2.6) : new THREE.Vector3()
   const eggCenter = EGG_CENTER.clone().add(mobileOffset)
   const contactPoint = eggCenter.clone().addScaledVector(CONTACT_DIR, EGG_RADIUS)
+
+  const atmosphere = createAtmosphere({ quality })
+  scene.add(atmosphere.object)
 
   const oocyte = new Oocyte({ radius: EGG_RADIUS, quality })
   oocyte.group.position.copy(eggCenter)
   oocyte.setContact(CONTACT_DIR)
   scene.add(oocyte.group)
 
-  const spermCount = quality === 'mobile' ? 54 : 128
+  const spermCount = cfg.sperm
   const sperm = new SpermField({
     count: spermCount,
     eggCenter,
@@ -169,7 +193,7 @@ export function createHeroScene(container) {
   })
   scene.add(sperm.mesh)
 
-  const motes = createAmbientMotes({ count: quality === 'mobile' ? 240 : 560, quality })
+  const motes = createAmbientMotes({ count: cfg.motes, quality })
   scene.add(motes.object)
 
   const burst = createFertilisationBurst({ count: 1100, quality })
@@ -181,7 +205,7 @@ export function createHeroScene(container) {
   const post = createPostPipeline(renderer, scene, camera, {
     quality,
     pixelRatio,
-    dof: fxMode !== 'nodof' && fxMode !== 'none',
+    dof: cfg.dof && fxMode !== 'nodof' && fxMode !== 'none',
     bloom: fxMode !== 'nobloom' && fxMode !== 'none',
   })
   post.setFocus(7.2)
@@ -221,6 +245,7 @@ export function createHeroScene(container) {
   const timeline = {
     contact(force = false) {
       burst.trigger(contactPoint)
+      atmosphere.triggerShockwave(contactPoint, CONTACT_DIR, EGG_RADIUS * 2.2)
       burstProgress = 0
       if (force) burstProgress = 0
     },
@@ -262,6 +287,47 @@ export function createHeroScene(container) {
     }
   }
 
+  /* ── adaptive quality: drop resolution first, then depth of field ──── */
+  let slowSeconds = 0
+  let fastSeconds = 0
+  let currentTier = tier
+
+  function adaptQuality() {
+    const fps = stats.fps
+    if (!fps) return
+    if (fps < 45 && dprScale > 0.6) {
+      slowSeconds++
+      if (slowSeconds >= 2) {
+        dprScale = Math.max(0.6, dprScale - 0.15)
+        applyPixelRatio()
+        slowSeconds = 0
+      }
+    } else if (fps < 32 && post.bokeh && post.bokeh.enabled) {
+      slowSeconds++
+      if (slowSeconds >= 2) {
+        post.bokeh.enabled = false
+        slowSeconds = 0
+      }
+    } else if (fps > 58) {
+      fastSeconds++
+      if (fastSeconds >= 6 && dprScale < 1) {
+        dprScale = Math.min(1, dprScale + 0.1)
+        applyPixelRatio()
+        fastSeconds = 0
+      }
+    } else {
+      slowSeconds = 0
+      fastSeconds = 0
+    }
+  }
+
+  function applyPixelRatio() {
+    pixelRatio = basePixelRatio * dprScale
+    renderer.setPixelRatio(pixelRatio)
+    renderer.setSize(window.innerWidth, window.innerHeight)
+    post.setSize(window.innerWidth, window.innerHeight, pixelRatio)
+  }
+
   /* ── frame loop ───────────────────────────────────────────────────── */
   function frame(now) {
     if (!running || disposed) return
@@ -297,10 +363,11 @@ export function createHeroScene(container) {
     oocyte.update(elapsed)
     motes.update(elapsed, pixelRatio)
     backdrop.material.uniforms.uTime.value = elapsed
+    atmosphere.update(elapsed, dt)
 
     // focus follows the swarm, so depth of field breathes instead of sitting still
     post.setFocus(7.1 + Math.sin(elapsed * 0.32) * 0.5)
-    if (post.bloom) post.bloom.strength = 0.6 + oocyte.uniforms.uFlash.value * 0.9
+    if (post.bloom) post.bloom.strength = 0.6 + oocyte.uniforms.uFlash.value * 0.3
 
     if (fxMode === 'none') renderer.render(scene, camera)
     else post.render(elapsed)
@@ -310,6 +377,7 @@ export function createHeroScene(container) {
     fpsAccum += dtRaw
     fpsFrames++
     if (fpsAccum >= 0.5) {
+      adaptQuality()
       stats.fps = Math.round(fpsFrames / fpsAccum)
       stats.frameTimeMs = (fpsAccum / fpsFrames) * 1000
       stats.drawCalls = renderer.info.render.calls
@@ -387,10 +455,25 @@ export function createHeroScene(container) {
     start()
   }
 
+  /* ── live readout, on demand (?debug=1) ───────────────────────────── */
+  let overlay = null
+  if (new URLSearchParams(window.location.search).get('debug') === '1') {
+    overlay = document.createElement('div')
+    overlay.style.cssText =
+      'position:fixed;bottom:10px;left:10px;z-index:99;font:12px/1.4 monospace;color:#9fe8ff;' +
+      'background:rgba(0,0,0,0.6);padding:6px 9px;border-radius:6px;pointer-events:none;direction:ltr'
+    container.appendChild(overlay)
+    setInterval(() => {
+      overlay.textContent =
+        `${stats.fps} fps · ${stats.frameTimeMs.toFixed(1)} ms · ${currentTier} · dpr ${(pixelRatio).toFixed(2)}` +
+        ` · dof ${post.bokeh && post.bokeh.enabled ? 'on' : 'off'}`
+    }, 400)
+  }
+
   /* ── debug / capture hooks (used by the build verification pass) ──── */
   window.__heroDebug = {
     get stats() {
-      return { ...stats, quality, spermCount, pixelRatio }
+      return { ...stats, tier: currentTier, quality, spermCount, pixelRatio: +pixelRatio.toFixed(2) }
     },
     setPhase(phase) {
       const map = {
@@ -416,6 +499,7 @@ export function createHeroScene(container) {
       oocyte.update(elapsed)
       motes.update(elapsed, pixelRatio)
       backdrop.material.uniforms.uTime.value = elapsed
+      atmosphere.update(elapsed, dt)
       post.setFocus(7.4 + Math.sin(elapsed * 0.32) * 0.4)
       if (fxMode === 'none') renderer.render(scene, camera)
       else post.render(elapsed)
@@ -456,6 +540,7 @@ export function createHeroScene(container) {
       document.removeEventListener('visibilitychange', onVisibility)
       sperm.dispose()
       oocyte.dispose()
+      atmosphere.dispose()
       motes.dispose()
       burst.dispose()
       post.dispose()

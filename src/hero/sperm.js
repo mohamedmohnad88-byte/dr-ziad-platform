@@ -4,9 +4,9 @@ import { createNoise3, createCurl, createRng } from './noise.js'
 const FORWARD = new THREE.Vector3(0, 0, 1)
 const UP = new THREE.Vector3(0, 1, 0)
 
-const HEAD_LEN = 0.078
-const NECK_END = -0.108
-const MID_END = -0.212
+const HEAD_LEN = 0.086
+const NECK_END = -0.118
+const MID_END = -0.222
 const TAIL_END = -1.02
 
 /**
@@ -39,20 +39,20 @@ function buildSpermGeometry(tailSegments = 68, tailRadial = 6) {
   }
 
   // ── Head: flattened ellipsoid, tapered toward the acrosome ──────────────
-  const head = new THREE.SphereGeometry(1, 20, 14)
+  const head = new THREE.SphereGeometry(1, 16, 11)
   {
     const p = head.attributes.position
     for (let i = 0; i < p.count; i++) {
       let x = p.getX(i)
       let y = p.getY(i)
       let z = p.getZ(i)
-      x *= 0.030
-      y *= 0.056
+      x *= 0.040
+      y *= 0.068
       z *= HEAD_LEN
       // the acrosome half is narrower and slightly pointed
       if (z > 0) {
         const k = z / HEAD_LEN
-        const taper = 1 - 0.42 * k * k
+        const taper = 1 - 0.46 * k * k
         x *= taper
         y *= taper
         z += 0.007 * k * k
@@ -66,20 +66,20 @@ function buildSpermGeometry(tailSegments = 68, tailRadial = 6) {
   pushGeometry(head, null, 0)
 
   // ── Neck (connecting piece) ────────────────────────────────────────────
-  const neck = new THREE.CylinderGeometry(0.0075, 0.0105, 0.04, 8, 1)
+  const neck = new THREE.CylinderGeometry(0.0095, 0.013, 0.045, 8, 1)
   const neckM = new THREE.Matrix4()
     .makeTranslation(0, 0, -HEAD_LEN - 0.02)
     .multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2))
   pushGeometry(neck, neckM, 0.35)
 
   // ── Midpiece: mitochondrial sheath, slightly barrel shaped ─────────────
-  const mid = new THREE.CylinderGeometry(0.0125, 0.0085, 0.1, 10, 1)
+  const mid = new THREE.CylinderGeometry(0.015, 0.0105, 0.11, 10, 1)
   {
     const p = mid.attributes.position
     for (let i = 0; i < p.count; i++) {
       const z = p.getZ(i)
       // bulge the middle of the sheath a touch
-      const k = Math.cos((z / 0.1) * Math.PI) * 0.0011
+      const k = Math.cos((z / 0.11) * Math.PI) * 0.0013
       p.setX(i, p.getX(i) + Math.sign(p.getX(i)) * k)
       p.setY(i, p.getY(i) + Math.sign(p.getY(i)) * k)
     }
@@ -100,7 +100,7 @@ function buildSpermGeometry(tailSegments = 68, tailRadial = 6) {
     for (let i = 0; i < ringCount; i++) {
       const t = i / tailSegments
       const z = start + length * t
-      const r = 0.0055 * Math.pow(1 - t, 0.42) + 0.0009
+      const r = 0.0062 * Math.pow(1 - t, 0.42) + 0.0009
       for (let j = 0; j < tailRadial; j++) {
         const a = (j / tailRadial) * Math.PI * 2 + t * 2.4
         verts.push(Math.cos(a) * r, Math.sin(a) * r, z)
@@ -153,31 +153,48 @@ varying float vTint;
 varying float vLocalZ;
 varying float vCrest;
 
+const float TAIL_LEN = 0.81;
+
 void main() {
   float t = aTailT;
   float beat = uTime * aSpeed;
 
-  // travelling wave down the flagellum, amplitude growing toward the tip
-  float k = 6.6;
-  float w1 = sin(t * k - beat * 3.05 + aPhase);
-  float w2 = sin(t * k * 1.87 - beat * 4.12 + aPhase * 1.7 + 1.2);
-  float env = smoothstep(0.0, 0.085, t);
-  float amp = aAmp * (0.05 + 0.95 * t * t);
-  float dx = (w1 + 0.33 * w2) * amp * env;
-  float dz = cos(t * k * 0.82 - beat * 2.35 + aPhase * 0.9) * amp * 0.26 * env;
+  // ── flagellum: a travelling wave with a growing envelope, plus a second
+  // harmonic so the whip has an asymmetric, biological S-curve
+  float k = 7.4;
+  float ph1 = t * k - beat * 3.05 + aPhase;
+  float ph2 = t * k * 1.83 - beat * 4.12 + aPhase * 1.7 + 1.2;
+  float w1 = sin(ph1);
+  float w2 = sin(ph2);
+
+  float env = smoothstep(0.0, 0.075, t);
+  float amp = aAmp * (0.04 + 0.96 * t * t);
+
+  float dx = (w1 + 0.34 * w2) * amp * env;
+  float dz = cos(t * k * 0.82 - beat * 2.35 + aPhase * 0.9) * amp * 0.22 * env;
 
   vec3 p = position;
   p.x += dx;
   p.z += dz;
 
-  // the head yaws against the beat: small, but it is what makes it read alive
-  float yaw = -0.16 * sin(-beat * 3.05 + aPhase) * (1.0 - smoothstep(0.0, 0.4, t));
+  // ── normals follow the local slope of the wave, otherwise the tube shades
+  // as a stack of rings
+  float dw1 = k * cos(ph1);
+  float dw2 = k * 1.83 * cos(ph2);
+  float damp = aAmp * 1.92 * t;
+  float slope = (dw1 + 0.34 * dw2) * amp * env + (w1 + 0.34 * w2) * damp * env;
+  float theta = atan(slope / TAIL_LEN);
+  float ct = cos(theta);
+  float st = sin(theta);
+
+  vec3 n = vec3(normal.x * ct - normal.z * st, normal.y, normal.x * st + normal.z * ct);
+
+  // ── the head yaws against the beat: small, but it is what makes it read alive
+  float yaw = -0.2 * sin(-beat * 3.05 + aPhase) * (1.0 - smoothstep(0.0, 0.35, t));
   float cy = cos(yaw);
   float sy = sin(yaw);
-  vec3 hp = vec3(p.x * cy - p.z * sy, p.y, p.x * sy + p.z * cy);
-  p = hp;
-
-  vec3 n = vec3(normal.x * cy - normal.z * sy, normal.y, normal.x * sy + normal.z * cy);
+  p = vec3(p.x * cy - p.z * sy, p.y, p.x * sy + p.z * cy);
+  n = vec3(n.x * cy - n.z * sy, n.y, n.x * sy + n.z * cy);
 
   #ifdef USE_INSTANCING
     mat4 im = instanceMatrix;
@@ -193,7 +210,7 @@ void main() {
   vFade = aFade;
   vTint = aTint;
   vLocalZ = position.z;
-  vCrest = (w1 + 0.33 * w2);
+  vCrest = w1 + 0.34 * w2;
 
   gl_Position = projectionMatrix * viewMatrix * world;
 }
@@ -205,7 +222,6 @@ uniform vec3 uRimDir;
 uniform vec3 uKeyColor;
 uniform vec3 uRimColor;
 uniform vec3 uFillColor;
-uniform vec3 uDeepColor;
 uniform vec3 uFogColor;
 uniform float uFogDensity;
 uniform float uOpacity;
@@ -224,48 +240,54 @@ varying float vCrest;
 void main() {
   vec3 N = normalize(vNormalW);
   vec3 V = normalize(cameraPosition - vWorld);
-  float fres = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 2.4);
+  float ndv = clamp(dot(N, V), 0.0, 1.0);
+  float fres = pow(1.0 - ndv, 2.2);
 
-  float key = clamp(dot(N, uKeyDir) * 0.5 + 0.5, 0.0, 1.0);
-  key = pow(key, 1.7);
-  float rim = clamp(dot(N, uRimDir) * 0.5 + 0.5, 0.0, 1.0);
-  rim = pow(rim, 2.2);
+  float key = pow(clamp(dot(N, uKeyDir) * 0.5 + 0.5, 0.0, 1.0), 1.5);
+  float rim = pow(clamp(dot(N, uRimDir) * 0.5 + 0.5, 0.0, 1.0), 2.2);
 
-  // luminous translucent cell: bright body, hot fresnel edge, warm spill
-  // from the oocyte behind it
-  float keyB = 0.55 + 1.0 * key;
-  vec3 bodyCol = mix(vec3(0.14, 0.18, 0.36), vec3(0.72, 0.84, 1.0), fres);
-  vec3 col = bodyCol * keyB;
-  col += uRimColor * fres * 1.9;
-  col += uKeyColor * pow(key, 4.0) * 0.45;
+  vec3 H = normalize(uKeyDir + V);
+  float spec = pow(max(dot(N, H), 0.0), 64.0);
 
   // light spilling out of the oocyte, so the swarm sits inside the scene
   vec3 toEgg = uEggPos - vWorld;
   float eggDist = length(toEgg);
   float eggAtten = 1.0 / (1.0 + eggDist * eggDist * 0.05);
   float eggLambert = clamp(dot(N, normalize(toEgg)) * 0.5 + 0.5, 0.0, 1.0);
-  col += uEggColor * eggLambert * eggAtten * 0.55;
 
-  // head: dense nucleus inside, hot rim outside. Without this it reads as a
-  // balloon rather than a cell.
-  float headness = 1.0 - smoothstep(0.12, 0.3, vPart);
-  col = mix(col, col * 0.9 + uRimColor * fres * 2.6 + uKeyColor * 0.35, headness * 0.85);
+  float headness = 1.0 - smoothstep(0.1, 0.26, vPart);
+  float tailness = smoothstep(0.26, 0.5, vPart);
 
-  // acrosome sheen on the front of the head
-  float acro = smoothstep(0.1, 0.95, vLocalZ / 0.089) * headness;
-  col += uKeyColor * acro * 0.55;
+  // ── head: dark nucleus behind, bright acrosome cap in front, with the
+  // equatorial segment reading as a bright band between them
+  float z01 = clamp(vLocalZ / 0.078, -1.0, 1.0);
+  float acro = smoothstep(0.18, 0.62, z01);
+  vec3 headCol = mix(vec3(0.10, 0.13, 0.26), vec3(0.72, 0.82, 1.0), acro);
+  headCol *= 0.45 + 1.15 * key;
+  headCol += uRimColor * fres * 2.8;
+  headCol += uKeyColor * spec * 1.1;
+  headCol += vec3(0.9, 0.95, 1.0) * exp(-pow((z01 - 0.16) * 12.0, 2.0)) * 0.30;
+  headCol += uEggColor * eggLambert * eggAtten * 0.75;
 
-  // flagellum: brighter core with a thin-film shimmer along the crest
-  float core = smoothstep(0.45, 1.0, vPart) * pow(1.0 - abs(vCrest), 2.5);
-  col += vec3(0.40, 0.58, 0.85) * core * 0.9;
-  col += vec3(0.18, 0.28, 0.45) * smoothstep(0.5, 1.0, vPart) * 0.55;
+  // ── midpiece: a dimmer, slightly warm band
+  vec3 midCol = mix(vec3(0.16, 0.14, 0.22), vec3(0.55, 0.55, 0.7), key);
+  midCol += uRimColor * fres * 0.9 + uKeyColor * spec * 0.5;
 
-  float alpha = mix(0.96, 0.72, smoothstep(0.3, 1.0, vPart));
+  // ── flagellum: a bright filament with a thin-film shimmer
+  vec3 tailCol = mix(vec3(0.14, 0.20, 0.36), vec3(0.55, 0.72, 1.0), fres);
+  tailCol *= 0.7 + 1.2 * key;
+  tailCol += uRimColor * fres * 2.4;
+  tailCol += vec3(0.62, 0.85, 1.0) * pow(1.0 - abs(vCrest), 2.0) * 1.1;
+  tailCol += uEggColor * eggLambert * eggAtten * 0.5;
+
+  vec3 col = headCol * headness + midCol * (1.0 - headness - tailness) + tailCol * tailness;
+
+  float alpha = mix(0.97, 0.80, tailness);
   alpha *= vFade * uOpacity;
 
   float depth = length(vWorld - cameraPosition);
   float fog = 1.0 - exp(-uFogDensity * depth);
-  col = mix(col, uFogColor, clamp(fog, 0.0, 0.85));
+  col = mix(col, uFogColor, clamp(fog, 0.0, 0.8));
 
   gl_FragColor = vec4(col, alpha);
   #include <tonemapping_fragment>
@@ -284,7 +306,7 @@ export class SpermField {
     const noise = createNoise3(911)
     this.curl = createCurl(noise)
 
-    const geometry = buildSpermGeometry(quality === 'mobile' ? 64 : 110, quality === 'mobile' ? 8 : 12)
+    const geometry = buildSpermGeometry(quality === 'mobile' ? 54 : 76, quality === 'mobile' ? 7 : 9)
     const n = count
 
     this.dummy = new THREE.Object3D()
@@ -312,7 +334,7 @@ export class SpermField {
         pos: new THREE.Vector3(),
         vel: new THREE.Vector3(),
         speed: 0.75 + rng() * 0.9,
-        scale: 0.38 + rng() * 0.4,
+        scale: 0.20 + rng() * 0.26,
         swirl: (rng() - 0.5) * 1.5,
         curiosity: rng(),
         wanderSeed: rng() * 100,
