@@ -100,7 +100,7 @@ function buildSpermGeometry(tailSegments = 68, tailRadial = 6) {
     for (let i = 0; i < ringCount; i++) {
       const t = i / tailSegments
       const z = start + length * t
-      const r = 0.0062 * Math.pow(1 - t, 0.42) + 0.0009
+      const r = 0.0044 * Math.pow(1 - t, 0.5) + 0.0006
       for (let j = 0; j < tailRadial; j++) {
         const a = (j / tailRadial) * Math.PI * 2 + t * 2.4
         verts.push(Math.cos(a) * r, Math.sin(a) * r, z)
@@ -155,7 +155,7 @@ varying float vLocalZ;
 varying float vCrest;
 varying float vBright;
 
-const float TAIL_LEN = 0.81;
+const float TAIL_LEN = 0.66;
 
 void main() {
   float t = aTailT;
@@ -265,13 +265,15 @@ void main() {
   // ── head: dark nucleus behind, bright acrosome cap in front, with the
   // equatorial segment reading as a bright band between them
   float z01 = clamp(vLocalZ / 0.078, -1.0, 1.0);
-  float acro = smoothstep(0.18, 0.62, z01);
-  vec3 headCol = mix(vec3(0.10, 0.13, 0.26), vec3(0.72, 0.82, 1.0), acro);
-  headCol *= 0.18 + 1.5 * key;
-  headCol += uRimColor * fres * 3.2;
-  headCol += uKeyColor * spec * 1.1;
-  headCol += vec3(0.9, 0.95, 1.0) * exp(-pow((z01 - 0.16) * 12.0, 2.0)) * 0.30;
-  headCol += uEggColor * eggLambert * eggAtten * 0.75;
+  // the nucleus stays dark and the acrosome is only the front cap, so the head
+  // reads as a drawn shape with an interior instead of a lit blob
+  float acro = smoothstep(0.44, 0.84, z01);
+  vec3 headCol = mix(vec3(0.040, 0.052, 0.115), vec3(0.74, 0.83, 1.0), acro);
+  headCol *= 0.22 + 2.05 * key;
+  headCol += uRimColor * pow(fres, 3.0) * 2.30;
+  headCol += uKeyColor * spec * 1.15;
+  headCol += vec3(0.88, 0.94, 1.0) * exp(-pow((z01 - 0.34) * 26.0, 2.0)) * 0.22;
+  headCol += uEggColor * eggLambert * eggAtten * 0.42;
 
   // ── midpiece: a dimmer, slightly warm band
   vec3 midCol = mix(vec3(0.16, 0.14, 0.22), vec3(0.55, 0.55, 0.7), key);
@@ -279,9 +281,9 @@ void main() {
 
   // ── flagellum: a bright filament with a thin-film shimmer
   vec3 tailCol = mix(vec3(0.14, 0.20, 0.36), vec3(0.55, 0.72, 1.0), fres);
-  tailCol *= 0.35 + 1.6 * key;
-  tailCol += uRimColor * fres * 2.4;
-  tailCol += vec3(0.62, 0.85, 1.0) * pow(1.0 - abs(vCrest), 2.0) * 1.1;
+  tailCol *= 0.34 + 1.75 * key;
+  tailCol += uRimColor * pow(fres, 1.6) * 1.55;
+  tailCol += vec3(0.62, 0.85, 1.0) * pow(1.0 - abs(vCrest), 3.0) * 0.5;
   tailCol += uEggColor * eggLambert * eggAtten * 0.5;
 
   vec3 col = (headCol * headness + midCol * (1.0 - headness - tailness) + tailCol * tailness) * vBright;
@@ -509,6 +511,15 @@ export class SpermField {
     a.pos.copy(c.from)
   }
 
+  /** clears the swarm without touching the committed cell (index 0) */
+  setSwarmFade(f) {
+    if (this.swarmFade === f) return
+    this.swarmFade = f
+    const arr = this.fadeAttr.array
+    for (let i = 1; i < this.count; i++) arr[i] = f
+    this.fadeAttr.needsUpdate = true
+  }
+
   stopFertilisation() {
     this.chosen.active = false
     this.chosen.fade = 1
@@ -620,7 +631,8 @@ export class SpermField {
 
   updateChosen(dt) {
     const c = this.chosen
-    c.t = Math.min(1, c.t + dt / c.duration)
+    // scroll-driven beats pin t directly; the ambient cycle lets it run
+    c.t = c.hold != null ? c.hold : Math.min(1, c.t + dt / c.duration)
     const a = this.agents[0]
 
     const t = c.t

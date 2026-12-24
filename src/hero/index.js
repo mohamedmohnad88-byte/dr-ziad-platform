@@ -237,6 +237,55 @@ export function createHeroScene(container) {
     container.style.opacity = String(1 - scrollProgress * 0.72)
   }
 
+  /* ── scroll beat: the exit from the hero is a push-in ─────────────── */
+  const PUSH = { start: 0.05, span: 0.55, contactAt: 0.70 }
+  const heroCopy = document.querySelector('#hero .section-inner')
+  let pushOverride = null
+  let pushContactFired = false
+
+  function pushProgress() {
+    if (pushOverride != null) return pushOverride
+    return THREE.MathUtils.clamp((scrollProgress - PUSH.start) / PUSH.span, 0, 1)
+  }
+
+  function applyPush(p) {
+    const e = p * p * (3 - 2 * p)
+    const driftX = CAMERA_BASE.x + pointer.x * 0.34 + Math.sin(elapsed * 0.21) * 0.06
+    const driftY = CAMERA_BASE.y - pointer.y * 0.2
+    camera.position.z = THREE.MathUtils.lerp(CAMERA_BASE.z, isMobile ? 3.5 : 2.45, e)
+    camera.position.x = THREE.MathUtils.lerp(driftX, eggCenter.x + 0.30, e)
+    camera.position.y = THREE.MathUtils.lerp(driftY, eggCenter.y + 0.12, e)
+    camera.lookAt(
+      THREE.MathUtils.lerp(LOOK_TARGET.x + pointer.x * 0.12, contactPoint.x, e),
+      THREE.MathUtils.lerp(LOOK_TARGET.y - pointer.y * 0.07, contactPoint.y, e),
+      THREE.MathUtils.lerp(LOOK_TARGET.z, contactPoint.z, e),
+    )
+
+    // the swarm clears, so the subject is alone on screen for the beat
+    sperm.setSwarmFade(1 - THREE.MathUtils.smoothstep(e, 0.02, 0.5))
+
+    // the committed cell makes its run on scroll rather than on the clock
+    if (p > 0.02) {
+      if (!sperm.chosen.active) sperm.startFertilisation(contactPoint, CONTACT_DIR, TIMELINE.travel)
+      sperm.chosen.hold = THREE.MathUtils.clamp((p - 0.10) / 0.55, 0, 1)
+      if (p >= PUSH.contactAt && !pushContactFired) {
+        timeline.contact()
+        pushContactFired = true
+      } else if (p < PUSH.contactAt - 0.06) {
+        pushContactFired = false
+      }
+    } else if (sperm.chosen.active) {
+      sperm.stopFertilisation()
+      sperm.chosen.hold = null
+      pushContactFired = false
+    }
+
+    // the copy clears as the camera commits, so the beat plays on its own
+    if (heroCopy) heroCopy.style.opacity = String(1 - THREE.MathUtils.smoothstep(p, 0.05, 0.42))
+    // and the layer fades out at the end, handing the page to the next section
+    container.style.opacity = String(1 - THREE.MathUtils.smoothstep(p, 0.86, 1) * 0.96)
+  }
+
   window.addEventListener('pointermove', onPointerMove, { passive: true })
   window.addEventListener('scroll', onScroll, { passive: true })
   onScroll()
@@ -343,22 +392,29 @@ export function createHeroScene(container) {
     pointer.x += (pointer.tx - pointer.x) * Math.min(1, dt * 2.2)
     pointer.y += (pointer.ty - pointer.y) * Math.min(1, dt * 2.2)
 
-    const drift = Math.sin(elapsed * 0.21) * 0.06
-    const dolly = 1 - scrollProgress * 0.55
-    camera.position.x = CAMERA_BASE.x + pointer.x * 0.34 + drift
-    camera.position.y = CAMERA_BASE.y - pointer.y * 0.2 + Math.cos(elapsed * 0.17) * 0.05
-    camera.position.z = CAMERA_BASE.z * dolly
-    camera.lookAt(
-      LOOK_TARGET.x + pointer.x * 0.12,
-      LOOK_TARGET.y - pointer.y * 0.07,
-      LOOK_TARGET.z,
-    )
+    const push = pushProgress()
+    if (push > 0.001) {
+      applyPush(push)
+    } else {
+      const drift = Math.sin(elapsed * 0.21) * 0.06
+      camera.position.x = CAMERA_BASE.x + pointer.x * 0.34 + drift
+      camera.position.y = CAMERA_BASE.y - pointer.y * 0.2 + Math.cos(elapsed * 0.17) * 0.05
+      camera.position.z = CAMERA_BASE.z
+      camera.lookAt(
+        LOOK_TARGET.x + pointer.x * 0.12,
+        LOOK_TARGET.y - pointer.y * 0.07,
+        LOOK_TARGET.z,
+      )
+      sperm.setSwarmFade(1)
+      if (heroCopy) heroCopy.style.opacity = ''
+      container.style.opacity = String(1 - scrollProgress * 0.5)
 
-    // scene
-    cycleT += dt
-    if (cycleT >= CYCLE) cycleT -= CYCLE
-    applyCycle(cycleT, prevCycleT)
-    prevCycleT = cycleT
+      // scene
+      cycleT += dt
+      if (cycleT >= CYCLE) cycleT -= CYCLE
+      applyCycle(cycleT, prevCycleT)
+      prevCycleT = cycleT
+    }
 
     sperm.update(dt, elapsed)
     oocyte.update(elapsed)
@@ -366,9 +422,12 @@ export function createHeroScene(container) {
     backdrop.material.uniforms.uTime.value = elapsed
     atmosphere.update(elapsed, dt)
 
-    // focus rides the cell: the subject stays sharp, the near layers stay glassy
-    post.setFocus(camera.position.distanceTo(eggCenter) + Math.sin(elapsed * 0.32) * 0.06)
-    if (post.bloom) post.bloom.strength = 0.6 + oocyte.uniforms.uFlash.value * 0.3
+    // focus rides the subject itself, never the egg: the hero cell has to stay
+    // drawn while the swarm and the near bokeh go soft
+    const heroAgent = sperm.agents && sperm.agents[0]
+    const focusTarget = sperm.chosen.active && heroAgent ? heroAgent.pos : eggCenter
+    post.setFocus(camera.position.distanceTo(focusTarget))
+    if (post.bloom) post.bloom.strength = 0.46 + oocyte.uniforms.uFlash.value * 0.30
 
     if (fxMode === 'none') renderer.render(scene, camera)
     else post.render(elapsed)
@@ -516,6 +575,25 @@ export function createHeroScene(container) {
       if (fxMode === 'none') renderer.render(scene, camera)
       else post.render(elapsed)
       return elapsed
+    },
+    seekPush(p, steps = 3) {
+      pushOverride = p
+      const h = 1 / 30
+      for (let i = 0; i < steps; i++) {
+        elapsed += h
+        sperm.update(h, elapsed)
+        oocyte.update(elapsed)
+        motes.update(elapsed, pixelRatio)
+        backdrop.material.uniforms.uTime.value = elapsed
+        atmosphere.update(elapsed, h)
+      }
+      applyPush(p)
+      post.setFocus(
+        camera.position.distanceTo(sperm.chosen.active ? sperm.agents[0].pos : eggCenter),
+      )
+      if (fxMode === 'none') renderer.render(scene, camera)
+      else post.render(elapsed)
+      return p
     },
     seek(t) {
       // integrate the simulation forward in fixed sub-steps instead of jumping,
