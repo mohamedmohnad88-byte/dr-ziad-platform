@@ -82,7 +82,7 @@ void main() {
   // dark-field look: a dense, dim interior with luminous granules and a
   // thin membrane that catches the light
   vec3 dense = vec3(0.052, 0.016, 0.007);
-  vec3 body = vec3(0.235, 0.072, 0.026);
+  vec3 body = vec3(0.258, 0.088, 0.028);
   vec3 col = mix(body, dense, thickness * 1.15);
 
   // granular cytoplasm: bright grains sitting in dark voids. this is what
@@ -101,7 +101,7 @@ void main() {
   // membrane: thin edge transmits light, and a dark band just inside it
   // separates the shell from the interior
   float fres = pow(1.0 - ndv, 3.0);
-  col *= 1.0 - pow(1.0 - ndv, 1.6) * (1.0 - pow(1.0 - ndv, 3.0)) * 1.4;
+  col *= 1.0 - pow(1.0 - ndv, 1.6) * (1.0 - pow(1.0 - ndv, 3.0)) * 0.72;
   col += vec3(1.0, 0.44, 0.15) * fres * 1.25 * (0.55 + 0.9 * gran);
   col += vec3(1.0, 0.62, 0.34) * pow(1.0 - ndv, 8.0) * 0.26;
 
@@ -115,7 +115,7 @@ void main() {
 
   col *= 0.34 + 1.52 * key * term + bounce;
   // honey: keep the shadow side a deep warm brown, never near-black
-  col += vec3(0.085, 0.030, 0.010) * (1.0 - term) * 0.9;
+  col += vec3(0.100, 0.039, 0.012) * (1.0 - term) * 0.9;
   col += uKeyColor * pow(key, 3.2) * 0.16 * (0.35 + 0.65 * thickness);
   col += uRimColor * rim * 0.42;
 
@@ -264,25 +264,31 @@ void main() {
   key = pow(key, 1.4);
   float rim = clamp(dot(N, uRimDir) * 0.5 + 0.5, 0.0, 1.0);
 
-  // light passes through a corona cell: dense warm core, pale transmitted edge
+  // light passes through a corona cell: the cell is a translucent bubble lit
+  // from inside the oocyte, so it carries a body through its middle and its
+  // edge dissolves into its neighbours instead of ending on a silhouette
   float ndv = clamp(dot(N, V), 0.0, 1.0);
-  float core = pow(ndv, 1.35);
-  // pale, translucent cells lit from behind: you see through them, they are
-  // never darker than the zona they sit on
-  vec3 deep = mix(vec3(0.60, 0.31, 0.20), vec3(0.74, 0.44, 0.27), vTint);
-  vec3 pale = vec3(1.0, 0.80, 0.60);
-  vec3 col = mix(pale * 0.52, deep, core * 0.55);
-  col *= 0.30 + 0.62 * key;
-  // only the grazing rim light lifts them, everything else sinks toward the dark
-  col += pale * pow(1.0 - ndv, 2.6) * 0.42 * (0.35 + 0.65 * pow(rim, 1.6));
-  col += uRimColor * pow(rim, 2.2) * 0.10;
-  col += vec3(1.0, 0.82, 0.58) * vReact * 0.18;
+  float core = pow(ndv, 1.10);
+  // a corona cell is a bubble lit from inside the oocyte: the light comes out
+  // through its middle, so the body is brightest there and dims to a soft
+  // translucent skin at the edge. It is never darker than what is behind it.
+  vec3 skin = mix(vec3(0.50, 0.30, 0.16), vec3(0.60, 0.38, 0.21), vTint);
+  vec3 body = mix(vec3(0.70, 0.46, 0.26), vec3(0.80, 0.56, 0.33), vTint);
+  vec3 col = mix(skin, body, core);
+  col *= 0.78 + 0.30 * key;
+  col += vec3(1.0, 0.80, 0.52) * pow(core, 2.2) * 0.15;
+  // a whisper of grazing edge so the cell has a skin, never a bright chip
+  col += vec3(0.95, 0.72, 0.50) * pow(1.0 - ndv, 3.0) * 0.10 * (0.4 + 0.6 * pow(rim, 1.6));
+  col += uRimColor * pow(rim, 3.0) * 0.02;
+  col += vec3(1.0, 0.84, 0.60) * vReact * 0.16;
 
-  // translucency: the silhouette dissolves instead of ending on a hard rim
-  float alpha = mix(0.05, 0.30, core) * mix(0.80, 1.0, vTint);
-  // no sharp silhouette at this distance: the edge dissolves instead of ending
-  alpha *= smoothstep(0.0, 0.62, ndv);
-  alpha *= 0.42 + 0.40 * key;
+  // present enough to count, translucent enough to blend into its neighbours:
+  // a thicket of cells with bodies, not chips and not a smooth ring
+  float alpha = mix(0.16, 0.42, core) * mix(0.74, 1.0, vTint);
+  // the falloff runs across most of the cell, so what you see is a soft body
+  // fading into its neighbours rather than a hard patch with an edge
+  alpha *= smoothstep(0.12, 0.88, ndv);
+  alpha *= 0.74 + 0.26 * key;
 
   gl_FragColor = vec4(col, alpha);
   #include <tonemapping_fragment>
@@ -394,7 +400,7 @@ export class Oocyte {
 
     // ── corona radiata: clusters of translucent cells that touch each other
     // and hug the zona. Nothing floats free, nothing is a perfect ball. ────
-    const clusterCount = quality === 'mobile' ? 42 : 74
+    const clusterCount = quality === 'mobile' ? 64 : 116
     const perCluster = quality === 'mobile' ? 3 : 4
     const cellCount = clusterCount * perCluster
     const rng = createRng(23)
@@ -420,11 +426,11 @@ export class Oocyte {
       tangentA.cross(centre).normalize()
       tangentB.copy(centre).cross(tangentA).normalize()
 
-      const clusterScale = radius * (0.030 + rng() * 0.026)
+      const clusterScale = radius * (0.052 + rng() * 0.036)
       const members = perCluster
       for (let m = 0; m < members; m++) {
         const a = (m / members) * Math.PI * 2 + rng() * 0.7
-        const spread = clusterScale * (m === 0 ? 0.15 : 0.85 + rng() * 0.45)
+        const spread = clusterScale * (m === 0 ? 0.15 : 0.62 + rng() * 0.38)
         const dx = centre.x + (tangentA.x * Math.cos(a) + tangentB.x * Math.sin(a)) * spread
         const dy = centre.y + (tangentA.y * Math.cos(a) + tangentB.y * Math.sin(a)) * spread
         const dz = centre.z + (tangentA.z * Math.cos(a) + tangentB.z * Math.sin(a)) * spread
@@ -434,8 +440,8 @@ export class Oocyte {
         dirs[idx * 3 + 2] = dz / len
 
         // the crown sits on the zona, close enough that neighbours overlap
-        radii[idx] = radius * (1.005 + rng() * 0.035)
-        scales[idx] = clusterScale * (0.72 + rng() * 0.62)
+        radii[idx] = radius * (1.095 + rng() * 0.115)
+        scales[idx] = clusterScale * (0.72 + rng() * 0.58)
         phases[idx] = rng() * Math.PI * 2
         tints[idx] = rng()
         squashes[idx * 3] = 0.72 + rng() * 0.55
