@@ -123,8 +123,8 @@ void main() {
 
   // fertilisation
   col += vec3(1.0, 0.92, 0.78) * vRing * 3.4;
-  col += vec3(1.0, 0.86, 0.66) * uFlash * 0.05;
-  col += vec3(1.0, 0.72, 0.45) * uContactGlow * exp(-vAng * 4.5) * 1.4;
+  col += vec3(1.0, 0.86, 0.66) * uFlash * 0.02;
+  col += vec3(1.0, 0.72, 0.45) * uContactGlow * exp(-vAng * 6.0) * 0.55;
 
   // the spark: a tight, hot point at the point of contact, one beat long
   col += vec3(1.0, 0.96, 0.88) * exp(-vAng * 26.0) * uSpark * 14.0;
@@ -250,7 +250,7 @@ void main() {
   vec3 col = base * (0.35 + 1.0 * key);
   col += vec3(0.9, 0.42, 0.18) * fres * 0.65;
   col += uRimColor * pow(rim, 2.2) * 0.12;
-  col += vec3(1.0, 0.8, 0.55) * vReact * 0.7;
+  col += vec3(1.0, 0.8, 0.55) * vReact * 0.16;
 
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>

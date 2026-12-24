@@ -49,12 +49,27 @@ void main() {
   float r = length(d) * 2.0;
 
   float radius = uProgress * 0.98;
-  float w = 0.045 + 0.14 * uProgress;
+  float w = 0.018 + 0.045 * uProgress;
   float ring = exp(-pow((r - radius) / w, 2.0));
-  float inner = exp(-pow((r - radius * 0.62) / (w * 4.0), 2.0)) * 0.22;
+  float inner = exp(-pow((r - radius * 0.62) / (w * 6.0), 2.0)) * 0.12;
 
-  float a = (ring + inner) * (1.0 - smoothstep(0.45, 1.0, uProgress));
+  float a = (ring + inner) * (1.0 - smoothstep(0.30, 0.92, uProgress));
   gl_FragColor = vec4(uColor * a * uIntensity, a * uIntensity);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`
+
+const FLASH_FRAG = /* glsl */ `
+uniform float uIntensity;
+varying vec2 vUv;
+void main() {
+  vec2 d = vUv - 0.5;
+  float r = length(d) * 2.0;
+  float core = exp(-r * r * 26.0);
+  float halo = exp(-r * r * 5.0) * 0.25;
+  float a = (core + halo) * uIntensity;
+  gl_FragColor = vec4(vec3(1.0, 0.95, 0.86) * a, a);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }
@@ -121,26 +136,41 @@ export function createAtmosphere({ quality = 'desktop' } = {}) {
     uniforms: {
       uProgress: { value: 1 },
       uColor: { value: new THREE.Color(0xfff0d8) },
-      uIntensity: { value: 1.5 },
+      uIntensity: { value: 2.2 },
     },
     transparent: true,
     depthWrite: false,
-    depthTest: true,
+    depthTest: false,
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
   })
   const ring = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), ringMat)
   ring.visible = false
   ring.frustumCulled = false
-  ring.renderOrder = 4
+  ring.renderOrder = 999
   group.add(ring)
 
   const ring2 = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), ringMat.clone())
   ring2.material.uniforms.uIntensity.value = 0.4
   ring2.visible = false
   ring2.frustumCulled = false
-  ring2.renderOrder = 4
+  ring2.renderOrder = 998
   group.add(ring2)
+
+  const flashMat = new THREE.ShaderMaterial({
+    vertexShader: SIMPLE_VERT,
+    fragmentShader: FLASH_FRAG,
+    uniforms: { uIntensity: { value: 0 } },
+    transparent: true,
+    depthWrite: false,
+    depthTest: false,
+    blending: THREE.AdditiveBlending,
+  })
+  const flash = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), flashMat)
+  flash.visible = false
+  flash.frustumCulled = false
+  flash.renderOrder = 1000
+  group.add(flash)
 
   let ringTime = 99
 
@@ -157,13 +187,22 @@ export function createAtmosphere({ quality = 'desktop' } = {}) {
       ring.visible = true
       ring2.visible = true
       ringTime = 0
+      flash.position.copy(position).addScaledVector(normal, 0.04)
+      flash.lookAt(position.clone().addScaledVector(normal, 2))
+      flash.visible = true
     },
     update(time, dt) {
       for (const s of shafts) s.material.uniforms.uTime.value = time
+      if (flash.visible) {
+        const f = Math.max(0, 1 - ringTime / 0.16)
+        flashMat.uniforms.uIntensity.value = f * f * 2.4
+        flash.scale.setScalar(0.34 + ringTime * 1.5)
+        if (f <= 0) flash.visible = false
+      }
       if (ringTime < 99) {
         ringTime += dt
-        const p1 = Math.min(1, ringTime / 0.62)
-        const p2 = Math.min(1, ringTime / 1.25)
+        const p1 = Math.min(1, ringTime / 0.46)
+        const p2 = Math.min(1, ringTime / 0.95)
         ring.material.uniforms.uProgress.value = p1
         ring2.material.uniforms.uProgress.value = p2
         if (p1 >= 1) ring.visible = false

@@ -196,7 +196,7 @@ export function createHeroScene(container) {
   const motes = createAmbientMotes({ count: cfg.motes, quality })
   scene.add(motes.object)
 
-  const burst = createFertilisationBurst({ count: 1100, quality })
+  const burst = createFertilisationBurst({ count: 700, quality })
   burst.object.position.set(0, 0, 0)
   scene.add(burst.object)
 
@@ -245,7 +245,7 @@ export function createHeroScene(container) {
   const timeline = {
     contact(force = false) {
       burst.trigger(contactPoint)
-      atmosphere.triggerShockwave(contactPoint, camera.position.clone().sub(contactPoint).normalize(), EGG_RADIUS * 1.02)
+      atmosphere.triggerShockwave(contactPoint, camera.position.clone().sub(contactPoint).normalize(), EGG_RADIUS * 1.15)
       burstProgress = 0
       if (force) burstProgress = 0
     },

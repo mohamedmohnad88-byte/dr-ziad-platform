@@ -4,10 +4,10 @@ import { createNoise3, createCurl, createRng } from './noise.js'
 const FORWARD = new THREE.Vector3(0, 0, 1)
 const UP = new THREE.Vector3(0, 1, 0)
 
-const HEAD_LEN = 0.086
+const HEAD_LEN = 0.112
 const NECK_END = -0.118
 const MID_END = -0.222
-const TAIL_END = -1.02
+const TAIL_END = -0.80
 
 /**
  * Builds one sperm cell in local space: head at the origin pointing +Z,
@@ -46,8 +46,8 @@ function buildSpermGeometry(tailSegments = 68, tailRadial = 6) {
       let x = p.getX(i)
       let y = p.getY(i)
       let z = p.getZ(i)
-      x *= 0.040
-      y *= 0.068
+      x *= 0.058
+      y *= 0.094
       z *= HEAD_LEN
       // the acrosome half is narrower and slightly pointed
       if (z > 0) {
@@ -444,7 +444,7 @@ export class SpermField {
     // front of a small group rather than a lone sprite.
     if (index === 0) {
       agent.stage = new THREE.Vector3(-0.72, -0.02, 0.66)
-      agent.scale = 1.45
+      agent.scale = 1.55
       agent.speed = 0.34
       agent.pos.set(-0.20, -0.10, 0.70)
     } else if (index === 1) {
