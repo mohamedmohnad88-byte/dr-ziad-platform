@@ -112,6 +112,16 @@ export class FirestoreStore {
   // ─── Lifecycle ────────────────────────────────────────────────────────
 
   async start() {
+    // Make sure Firestore has the ID token before the first listener attaches,
+    // otherwise the first snapshot can come back as a permission error and the
+    // listener dies with it.
+    try {
+      const { getAuth } = await import('firebase/auth');
+      await getAuth().currentUser?.getIdToken();
+    } catch {
+      // No token yet: the listeners below will report it.
+    }
+
     if (this.scope.type === 'admin') {
       this.subscribeCollection('students');
       DOC_COLLECTIONS.filter((name) => !ADMIN_ONLY_COLLECTIONS.includes(name)).forEach((name) =>
@@ -181,9 +191,18 @@ export class FirestoreStore {
         console.error(`[firestore] ${name} subscription failed`, error);
         done();
         this.notify();
+        this.retryOnce(name, filter);
       },
     );
     this.unsubscribers.push(unsubscribe);
+  }
+
+  retryOnce(name, filter = null) {
+    const key = `retry:${name}`;
+    if (this.retried && this.retried.has(key)) return;
+    this.retried = this.retried || new Set();
+    this.retried.add(key);
+    setTimeout(() => this.subscribeCollection(name, filter), 1200);
   }
 
   subscribeDocument(name, id) {
