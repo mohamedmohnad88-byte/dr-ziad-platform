@@ -84,6 +84,7 @@
           <div class="table-header">
             <div>الاسم</div>
             <div>الكود</div>
+            <div>رقم الدخول</div>
             <div>الحالة</div>
             <div>الرصيد</div>
             <div>الإجراءات</div>
@@ -242,6 +243,54 @@
       </div>
     </section>
   </main>
+
+  <!-- Student form modal -->
+  <div id="student-modal" class="admin-modal" hidden>
+    <form class="admin-modal-card" id="student-form" novalidate>
+      <div class="admin-modal-head">
+        <h3 id="student-modal-title">إضافة طالب جديد</h3>
+        <button type="button" class="admin-modal-close" data-close-modal aria-label="إغلاق">&times;</button>
+      </div>
+
+      <div class="admin-modal-body">
+        <label class="field">
+          <span>اسم الطالب</span>
+          <input type="text" id="f-student-name" autocomplete="name" placeholder="مثال: أحمد محمود">
+        </label>
+
+        <label class="field">
+          <span>كود الطالب</span>
+          <input type="text" id="f-student-code" placeholder="مثال: STD-1001" spellcheck="false" autocomplete="off">
+        </label>
+
+        <label class="field">
+          <span>رقم ولي الأمر</span>
+          <input type="tel" id="f-guardian-phone" placeholder="01xxxxxxxxx" inputmode="numeric" autocomplete="tel">
+        </label>
+
+        <label class="field">
+          <span>رقم الطالب <em>(اختياري)</em></span>
+          <input type="tel" id="f-student-phone" placeholder="01xxxxxxxxx" inputmode="numeric" autocomplete="tel">
+        </label>
+
+        <label class="field">
+          <span>ملاحظات <em>(اختياري)</em></span>
+          <input type="text" id="f-student-notes" placeholder="أي ملاحظات إدارية">
+        </label>
+
+        <p id="student-form-error" class="form-error" role="alert" hidden></p>
+        <p class="form-hint">
+          كلمة مرور الطالب = رقم ولي الأمر. لو مفيش رقم ولي أمر، الطالب يدخل برقمه الشخصي.
+          الكود لازم يكون فريد، ومينفعش يتكرر مع طالب تاني.
+        </p>
+      </div>
+
+      <div class="admin-modal-foot">
+        <button type="button" class="btn btn-ghost" data-close-modal>إلغاء</button>
+        <button type="submit" class="btn btn-primary">حفظ</button>
+      </div>
+    </form>
+  </div>
 
   <script>
     // Global demo reset helper
