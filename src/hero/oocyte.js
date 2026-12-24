@@ -195,6 +195,7 @@ attribute float aRadius;
 attribute float aScale;
 attribute float aPhase;
 attribute float aTint;
+attribute vec3 aSquash;
 
 uniform float uTime;
 uniform float uReact;
@@ -213,7 +214,14 @@ void main() {
   float push = uReact * (0.05 + 0.45 * exp(-pow(ang * 1.4, 2.0)));
 
   vec3 centre = aDir * (aRadius + wobble + push);
-  vec3 local = position * aScale;
+
+  // irregular cell: per-instance squash, then a low-frequency wobble of the
+  // surface so no two silhouettes match
+  vec3 local = position * aSquash * aScale;
+  float lump = fbm2(position * 1.7 + vec3(aPhase));
+  local += normal * (lump - 0.5) * aScale * 0.42;
+  // flatten the cell against the egg: it is a cell lying on a membrane, not a ball
+  local -= aDir * dot(local, aDir) * 0.62;
   vec3 p = centre + local;
 
   vec4 world = modelMatrix * vec4(p, 1.0);
@@ -246,13 +254,23 @@ void main() {
   key = pow(key, 1.4);
   float rim = clamp(dot(N, uRimDir) * 0.5 + 0.5, 0.0, 1.0);
 
-  vec3 base = mix(vec3(0.14, 0.030, 0.035), vec3(0.68, 0.26, 0.13), vTint);
-  vec3 col = base * (0.35 + 1.0 * key);
-  col += vec3(0.9, 0.42, 0.18) * fres * 0.65;
-  col += uRimColor * pow(rim, 2.2) * 0.12;
-  col += vec3(1.0, 0.8, 0.55) * vReact * 0.16;
+  // light passes through a corona cell: dense warm core, pale transmitted edge
+  float ndv = clamp(dot(N, V), 0.0, 1.0);
+  float core = pow(ndv, 1.35);
+  vec3 deep = mix(vec3(0.30, 0.085, 0.065), vec3(0.52, 0.17, 0.09), vTint);
+  vec3 pale = vec3(0.95, 0.60, 0.40);
+  vec3 col = mix(pale * 0.55, deep, core);
+  col *= 0.30 + 0.95 * key;
+  col += pale * pow(1.0 - ndv, 2.6) * 0.55;
+  col += uRimColor * pow(rim, 2.2) * 0.10;
+  col += vec3(1.0, 0.82, 0.58) * vReact * 0.18;
 
-  gl_FragColor = vec4(col, 1.0);
+  // translucency: the silhouette dissolves instead of ending on a hard rim
+  float alpha = mix(0.20, 0.82, core) * mix(0.78, 1.0, vTint);
+  alpha *= smoothstep(0.0, 0.22, ndv);
+  alpha *= 0.55 + 0.45 * (0.6 + 0.4 * key);
+
+  gl_FragColor = vec4(col, alpha);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }
@@ -360,36 +378,57 @@ export class Oocyte {
     this.zona.renderOrder = 1
     this.group.add(this.zona)
 
-    // ── corona radiata: a fine granular crown hugging the zona ──────────
-    const cellCount = quality === 'mobile' ? 200 : 400
+    // ── corona radiata: clusters of translucent cells that touch each other
+    // and hug the zona. Nothing floats free, nothing is a perfect ball. ────
+    const clusterCount = quality === 'mobile' ? 42 : 74
+    const perCluster = quality === 'mobile' ? 3 : 4
+    const cellCount = clusterCount * perCluster
     const rng = createRng(23)
     const dirs = new Float32Array(cellCount * 3)
     const radii = new Float32Array(cellCount)
     const scales = new Float32Array(cellCount)
     const phases = new Float32Array(cellCount)
     const tints = new Float32Array(cellCount)
+    const squashes = new Float32Array(cellCount * 3)
 
     const golden = Math.PI * (3 - Math.sqrt(5))
-    for (let i = 0; i < cellCount; i++) {
-      const y = 1 - (i / (cellCount - 1)) * 2
+    const tangentA = new THREE.Vector3()
+    const tangentB = new THREE.Vector3()
+    let idx = 0
+    for (let c = 0; c < clusterCount; c++) {
+      const y = 1 - ((c + 0.5) / clusterCount) * 2
       const r = Math.sqrt(Math.max(0, 1 - y * y))
-      const theta = golden * i
-      let dx = Math.cos(theta) * r
-      let dy = y
-      let dz = Math.sin(theta) * r
-      const j = 0.16
-      dx += (rng() - 0.5) * j
-      dy += (rng() - 0.5) * j
-      dz += (rng() - 0.5) * j
-      const len = Math.hypot(dx, dy, dz) || 1
-      dirs[i * 3] = dx / len
-      dirs[i * 3 + 1] = dy / len
-      dirs[i * 3 + 2] = dz / len
+      const theta = golden * c
+      const centre = new THREE.Vector3(Math.cos(theta) * r, y, Math.sin(theta) * r).normalize()
+      // any two directions in the tangent plane
+      tangentA.set(0, 1, 0)
+      if (Math.abs(centre.dot(tangentA)) > 0.9) tangentA.set(1, 0, 0)
+      tangentA.cross(centre).normalize()
+      tangentB.copy(centre).cross(tangentA).normalize()
 
-      radii[i] = radius * (1.035 + rng() * 0.10)
-      scales[i] = radius * (0.013 + rng() * 0.017)
-      phases[i] = rng() * Math.PI * 2
-      tints[i] = rng()
+      const clusterScale = radius * (0.030 + rng() * 0.026)
+      const members = perCluster
+      for (let m = 0; m < members; m++) {
+        const a = (m / members) * Math.PI * 2 + rng() * 0.7
+        const spread = clusterScale * (m === 0 ? 0.15 : 0.85 + rng() * 0.45)
+        const dx = centre.x + (tangentA.x * Math.cos(a) + tangentB.x * Math.sin(a)) * spread
+        const dy = centre.y + (tangentA.y * Math.cos(a) + tangentB.y * Math.sin(a)) * spread
+        const dz = centre.z + (tangentA.z * Math.cos(a) + tangentB.z * Math.sin(a)) * spread
+        const len = Math.hypot(dx, dy, dz) || 1
+        dirs[idx * 3] = dx / len
+        dirs[idx * 3 + 1] = dy / len
+        dirs[idx * 3 + 2] = dz / len
+
+        // the crown sits on the zona, close enough that neighbours overlap
+        radii[idx] = radius * (1.005 + rng() * 0.035)
+        scales[idx] = clusterScale * (0.72 + rng() * 0.62)
+        phases[idx] = rng() * Math.PI * 2
+        tints[idx] = rng()
+        squashes[idx * 3] = 0.72 + rng() * 0.55
+        squashes[idx * 3 + 1] = 0.72 + rng() * 0.55
+        squashes[idx * 3 + 2] = 0.55 + rng() * 0.35
+        idx++
+      }
     }
 
     const cellGeo = new THREE.SphereGeometry(1, quality === 'mobile' ? 10 : 14, quality === 'mobile' ? 8 : 12)
@@ -398,13 +437,15 @@ export class Oocyte {
     cellGeo.setAttribute('aScale', new THREE.InstancedBufferAttribute(scales, 1))
     cellGeo.setAttribute('aPhase', new THREE.InstancedBufferAttribute(phases, 1))
     cellGeo.setAttribute('aTint', new THREE.InstancedBufferAttribute(tints, 1))
+    cellGeo.setAttribute('aSquash', new THREE.InstancedBufferAttribute(squashes, 3))
 
     this.coronaMaterial = new THREE.ShaderMaterial({
       vertexShader: CORONA_VERT,
       fragmentShader: CORONA_FRAG,
       uniforms: this.uniforms,
-      transparent: false,
-      depthWrite: true,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.NormalBlending,
     })
 
     this.corona = new THREE.InstancedMesh(cellGeo, this.coronaMaterial, cellCount)
