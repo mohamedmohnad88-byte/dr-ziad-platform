@@ -15,6 +15,30 @@
   --admin-transition: 0.4s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/* Boot banner: shown until the signed-in data is really loaded, so nobody adds
+a lesson into the temporary in-memory store. */
+.admin-boot-banner {
+  position: fixed;
+  top: 0;
+  inset-inline: 0;
+  z-index: 9999;
+  padding: 0.6rem 1rem;
+  text-align: center;
+  font-size: 0.85rem;
+  color: #1a1206;
+  background: linear-gradient(90deg, #ffd479, #ffb347);
+  box-shadow: 0 2px 14px rgba(0, 0, 0, 0.35);
+}
+
+body.admin-ready .admin-boot-banner {
+  display: none;
+}
+
+body:not(.admin-ready) #admin-app button {
+  pointer-events: none;
+  opacity: 0.55;
+}
+
 /* ─── Base Reset ─────────────────────────────────────── */
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }

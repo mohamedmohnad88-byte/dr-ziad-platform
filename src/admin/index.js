@@ -805,6 +805,8 @@ async function boot() {
 function startDashboard() {
   if (dashboardStarted) return;
   dashboardStarted = true;
+  // Real signed-in data is loaded now, so the panel is safe to use.
+  document.body.classList.add('admin-ready');
 
   refreshDashboard();
   refreshStudentsTable();
@@ -909,6 +911,7 @@ function showAdminLogin(message = '') {
   const gate = document.getElementById('admin-login');
   if (!gate) return;
   gate.hidden = false;
+  document.body.classList.add('admin-ready');
   document.getElementById('admin-app').hidden = true;
   document.querySelector('.admin-nav')?.setAttribute('hidden', '');
   const errorEl = document.getElementById('admin-login-error');
@@ -1008,6 +1011,7 @@ function wireAdminLogin() {
     await signOutCurrent().catch(() => {});
     app = await initApp({ force: true });
     dashboardStarted = false;
+    document.body.classList.remove('admin-ready');
     showAdminLogin();
   });
 }
