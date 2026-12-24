@@ -15,6 +15,7 @@ const GradeShader = {
     uCA: { value: 0.5 },
     uGrain: { value: 0.055 },
     uVignette: { value: 0.85 },
+    uExposure: { value: 1.0 },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -31,6 +32,7 @@ const GradeShader = {
     uniform float uCA;
     uniform float uGrain;
     uniform float uVignette;
+    uniform float uExposure;
     varying vec2 vUv;
 
     void main() {
@@ -57,6 +59,7 @@ const GradeShader = {
       col = mix(col, col * vec3(0.97, 1.0, 1.05), 0.35);
       col += vec3(0.012, 0.006, 0.0) * smoothstep(0.35, 1.0, luma(col));
 
+      col *= uExposure;
       gl_FragColor = vec4(col, 1.0);
     }
   `,
@@ -96,6 +99,12 @@ export function createPostPipeline(renderer, scene, camera, { quality = 'desktop
 
   const grade = new ShaderPass(GradeShader)
   grade.uniforms.uResolution.value.set(size.x, size.y)
+  if (quality === 'mobile') {
+    // the cell sits at the left screen edge on the stacked layout, where the
+    // vignette bites hardest - lift it back and give the frame a little exposure
+    grade.uniforms.uVignette.value = 0.55
+    grade.uniforms.uExposure.value = 1.16
+  }
   grade.renderToScreen = true
   composer.addPass(grade)
 
