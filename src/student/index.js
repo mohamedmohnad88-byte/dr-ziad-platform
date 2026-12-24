@@ -8,6 +8,7 @@ import {
   redeemRechargeCodeNow,
   describeAuthError,
 } from '../core/firebase.js';
+import { youtubeEmbedUrl } from '../core/youtube.js';
 
 let app = null;
 
@@ -168,6 +169,12 @@ loginForm?.addEventListener('submit', async (event) => {
     }
 
     onLoginSuccess(student);
+    // Re-render when the data changes, otherwise a lesson the admin adds while
+    // this page is open never appears until the student reloads.
+    app.store.onChange(() => {
+      if (!currentStudent) return;
+      renderDashboard();
+    });
   } catch (err) {
     loginError.textContent = err?.code ? describeAuthError(err) : err.message;
     loginError.hidden = false;
@@ -403,6 +410,18 @@ async function handlePurchase(lessonId) {
   }
 }
 
+function setPlayerNote(text) {
+  const details = document.querySelector('.lesson-details');
+  const existing = document.getElementById('player-note');
+  if (existing) existing.remove();
+  if (!text || !details) return;
+  const note = document.createElement('p');
+  note.id = 'player-note';
+  note.className = 'player-note';
+  note.textContent = text;
+  details.prepend(note);
+}
+
 function openLesson(lessonId) {
   const lesson = app.repo.getLesson(lessonId);
   if (!lesson) return;
@@ -415,9 +434,26 @@ function openLesson(lessonId) {
   modalDesc.textContent = lesson.description;
 
   if (lesson.media?.youtubeId) {
-    playerContainer.innerHTML = `<iframe width="100%" height="100%" src="https://www.youtube.com/embed/${lesson.media.youtubeId}" frameborder="0" allowfullscreen></iframe>`;
+    const embed = youtubeEmbedUrl(lesson.media.youtubeId);
+    playerContainer.innerHTML = `
+      <div class="player-frame">
+        <iframe src="${embed}" title="${lesson.title}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>
+        <button class="player-fullscreen" type="button">ملء الشاشة ⛶</button>
+      </div>`;
+    setPlayerNote('لو الفيديو مش بيفتح، يبقى متسجل Private على يوتيوب. الفيديوهات لازم تكون Unlisted أو Public علشان تشتغل هنا.');
+    const frame = playerContainer.querySelector('.player-frame');
+    playerContainer.querySelector('.player-fullscreen')?.addEventListener('click', () => {
+      if (document.fullscreenElement) {
+        document.exitFullscreen?.();
+      } else if (frame?.requestFullscreen) {
+        frame.requestFullscreen().catch(() => {});
+      } else {
+        playerContainer.querySelector('iframe')?.requestFullscreen?.();
+      }
+    });
   } else {
     playerContainer.innerHTML = '<div class="no-video">فيديو المحاضرة غير متاح حالياً</div>';
+    setPlayerNote('');
   }
 
   const resources = app.repo.getResourcesForLesson(lessonId);

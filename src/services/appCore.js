@@ -1,5 +1,5 @@
 import { doc, getDoc } from 'firebase/firestore';
-import { getFirestoreDb, watchAuth } from '../core/firebase.js';
+import { getFirestoreDb, watchAuth, getFirebaseAuth } from '../core/firebase.js';
 import { FirestoreStore, GuestStore } from '../core/firestoreStore.js';
 import { PlatformRepository } from '../repositories/platformRepository.js';
 import { AttendanceService } from './attendanceService.js';
@@ -31,6 +31,11 @@ export class AppCore {
     return this.scope.type === 'admin';
   }
 
+  // True while the app is still running on the signed-out in-memory store.
+  get isGuest() {
+    return this.scope.type === 'guest';
+  }
+
   get isStudent() {
     return this.scope.type === 'student';
   }
@@ -40,12 +45,26 @@ export class AppCore {
   }
 }
 
-function waitForAuthUser() {
+// Firebase fires the auth callback once with null before it restores a saved
+// session. Waiting on the first callback alone therefore reported "signed out",
+// the app booted as a guest with an in-memory store, and anything an admin
+// created in that window was written to memory and silently thrown away.
+async function waitForAuthUser() {
+  const auth = getFirebaseAuth();
+  if (typeof auth.authStateReady === 'function') {
+    await auth.authStateReady();
+    return auth.currentUser;
+  }
   return new Promise((resolve) => {
     const unsubscribe = watchAuth((user) => {
+      if (!user) return; // keep waiting: the saved session may not be restored yet
       unsubscribe();
       resolve(user);
     });
+    setTimeout(() => {
+      unsubscribe();
+      resolve(auth.currentUser);
+    }, 4000);
   });
 }
 

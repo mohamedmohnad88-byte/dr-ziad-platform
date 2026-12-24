@@ -818,6 +818,52 @@ body.portal-open #three-container {
   background: #000;
 }
 
+.player-frame {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: #000;
+}
+
+.player-frame:fullscreen {
+  width: 100vw;
+  height: 100vh;
+}
+
+.player-fullscreen {
+  position: absolute;
+  inset-inline-start: 12px;
+  bottom: 12px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0.9rem;
+  font-family: inherit;
+  font-size: 0.82rem;
+  color: #fff;
+  background: rgba(10, 8, 20, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.player-fullscreen:hover {
+  background: rgba(169, 112, 255, 0.55);
+  border-color: rgba(197, 164, 255, 0.7);
+}
+
+.player-note {
+  margin: 0;
+  padding: 0.6rem 0.9rem;
+  font-size: 0.78rem;
+  line-height: 1.7;
+  color: var(--text-mid);
+  background: rgba(255, 255, 255, 0.03);
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
 .video-container iframe {
   width: 100%;
   height: 100%;

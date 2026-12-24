@@ -1,4 +1,5 @@
 import { initApp } from '../services/appCore.js';
+import { parseYouTubeId } from '../core/youtube.js';
 import {
   signInAdmin,
   signOutCurrent,
@@ -29,6 +30,15 @@ function showToast(message, type = 'success') {
 
 function confirmAction(message) {
   return window.confirm(message);
+}
+
+// The panel is only usable once the signed-in data is really loaded. Before that
+// the app is still on the signed-out in-memory store, where a write looks like it
+// worked and is thrown away when the real data arrives.
+function panelReady() {
+  if (app && !app.isGuest && dashboardStarted) return true;
+  showToast('استنى ثانية، الصفحة لسه بتحمّل بياناتك.', 'error');
+  return false;
 }
 
 function promptInput(message, defaultValue = '', type = 'text') {
@@ -197,6 +207,7 @@ function closeStudentModal() {
 
 async function saveStudentForm(event) {
   event.preventDefault();
+  if (!panelReady()) return;
 
   const name = studentFormEl('f-student-name').value.trim();
   const code = studentFormEl('f-student-code').value.trim();
@@ -248,6 +259,7 @@ async function saveStudentForm(event) {
 }
 
 function addStudent() {
+  if (!panelReady()) return;
   openStudentModal();
 }
 
@@ -339,12 +351,17 @@ function refreshLessonsList() {
 }
 
 function addLesson() {
+  if (!panelReady()) return;
   const title = promptInput('عنوان الدرس');
   if (!title) return;
   const description = promptInput('وصف الدرس (اختياري)') || '';
   const price = promptInput('السعر (اتركه 0 للمجاني)', '0');
-  const youtubeId = promptInput('معرف YouTube (اختياري)') || '';
-  const mp4Url = promptInput('رابط MP4 (اختياري)') || '';
+  const youtubeLink = promptInput('رابط YouTube (اختياري) - حط اللينك كامل', '') || '';
+  const youtubeId = parseYouTubeId(youtubeLink);
+  if (youtubeLink && !youtubeId) {
+    showToast('اللينك مش لينك يوتيوب مفهوم. الدرس هيتحفظ بدون فيديو.', 'error');
+  }
+  const mp4Url = promptInput('رابط MP4 (اختياري)', '') || '';
 
   const lesson = app.repo.createLesson({
     title,
@@ -364,7 +381,11 @@ function editLesson(lesson) {
   if (title === undefined) return;
   const description = promptInput('الوصف', lesson.description) ?? lesson.description;
   const price = promptInput('السعر', String(lesson.price)) ?? String(lesson.price);
-  const youtubeId = promptInput('YouTube ID', lesson.media?.youtubeId || '') ?? '';
+  const youtubeLink = promptInput('رابط YouTube', lesson.media?.youtubeId || '');
+  const youtubeId = youtubeLink === undefined ? lesson.media?.youtubeId || '' : parseYouTubeId(youtubeLink);
+  if (youtubeLink && !youtubeId) {
+    showToast('اللينك مش لينك يوتيوب مفهوم. الفيديو هيتشال من الدرس.', 'error');
+  }
   const mp4Url = promptInput('MP4 URL', lesson.media?.mp4Url || '') ?? '';
   const status = window.prompt('الحالة (available/unavailable)', lesson.status) || lesson.status;
 
@@ -488,6 +509,7 @@ function refreshRechargeTable() {
 }
 
 function generateRechargeCodes() {
+  if (!panelReady()) return;
   const amount = Number(document.getElementById('recharge-amount').value);
   const count = Number(document.getElementById('recharge-count').value);
   if (!amount || amount <= 0) {
@@ -511,6 +533,7 @@ function generateRechargeCodes() {
 }
 
 function purgeTransactions() {
+  if (!panelReady()) return;
   const select = document.getElementById('transaction-purge-type');
   const type = select ? select.value : 'all';
   const label =
