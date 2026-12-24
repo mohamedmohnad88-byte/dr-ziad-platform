@@ -341,9 +341,7 @@ function renderLessons(filter = 'all') {
   lessonsGrid.innerHTML = filtered
     .map(({ lesson, status, canAccess }) => `
     <article class="lesson-card glass">
-      <div class="lesson-card-visual${lesson.media?.thumbnail ? ' has-thumb' : ''}"${
-        lesson.media?.thumbnail ? ` style="background-image:url('${lesson.media.thumbnail}')"` : ''
-      }>
+      <div class="lesson-card-visual">
         ${canAccess ? '<div class="play-overlay">▶</div>' : '<div class="lock-overlay">🔒</div>'}
       </div>
       <div class="lesson-card-body">

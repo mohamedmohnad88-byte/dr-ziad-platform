@@ -1,5 +1,5 @@
 import { initApp } from '../services/appCore.js';
-import { parseYouTubeId, fetchYouTubeMeta, youtubeThumbnailUrl } from '../core/youtube.js';
+import { parseYouTubeId } from '../core/youtube.js';
 import {
   signInAdmin,
   signOutCurrent,
@@ -350,42 +350,24 @@ function refreshLessonsList() {
     .join('');
 }
 
-async function addLesson() {
+function addLesson() {
   if (!panelReady()) return;
-
-  // One step: the link comes first, and the title and thumbnail are fetched from
-  // YouTube so he never types a title that disagrees with the video.
-  const youtubeLink = promptInput('الصق لينك YouTube (لازم يكون Unlisted أو Public — الفيديو الـ Private مش بيشتغل)', '') || '';
-  let youtubeId = '';
-  let meta = null;
-
-  if (youtubeLink) {
-    youtubeId = parseYouTubeId(youtubeLink);
-    if (!youtubeId) {
-      showToast('اللينك مش لينك يوتيوب مفهوم. الدرس هيتحفظ بدون فيديو.', 'error');
-    } else {
-      showToast('بجيب بيانات الفيديو من يوتيوب…');
-      meta = await fetchYouTubeMeta(youtubeId);
-      if (!meta) {
-        showToast('يوتيوب مردش على الفيديو ده. لو متسجل Private مش هيشتغل هنا. هنسجل اللينك زي ما هو.', 'error');
-      }
-    }
-  }
-
-  const title = promptInput('عنوان الدرس', meta?.title || '');
+  const title = promptInput('عنوان الدرس');
   if (!title) return;
-  const description = promptInput('وصف الدرس (اختياري)', meta?.author ? `محاضرة ${meta.author}` : '') || '';
+  const description = promptInput('وصف الدرس (اختياري)') || '';
   const price = promptInput('السعر (اتركه 0 للمجاني)', '0');
+  const youtubeLink = promptInput('رابط YouTube (اختياري) - حط اللينك كامل', '') || '';
+  const youtubeId = parseYouTubeId(youtubeLink);
+  if (youtubeLink && !youtubeId) {
+    showToast('اللينك مش لينك يوتيوب مفهوم. الدرس هيتحفظ بدون فيديو.', 'error');
+  }
+  const mp4Url = promptInput('رابط MP4 (اختياري)', '') || '';
 
-  app.repo.createLesson({
+  const lesson = app.repo.createLesson({
     title,
     description,
     price: Number(price) || 0,
-    media: {
-      youtubeId,
-      videoTitle: meta?.title || '',
-      thumbnail: meta?.thumbnail || (youtubeId ? youtubeThumbnailUrl(youtubeId) : ''),
-    },
+    media: { youtubeId, mp4Url },
   });
 
   showToast('تم إنشاء الدرس بنجاح');
@@ -394,33 +376,24 @@ async function addLesson() {
   refreshDashboard();
 }
 
-async function editLesson(lesson) {
-  const youtubeLink = promptInput('رابط YouTube', lesson.media?.youtubeId || '');
-  if (youtubeLink === undefined) return;
-  const youtubeId = youtubeLink ? parseYouTubeId(youtubeLink) : '';
-  let meta = null;
-  if (youtubeLink && !youtubeId) {
-    showToast('اللينك مش لينك يوتيوب مفهوم. الفيديو هيتشال من الدرس.', 'error');
-  } else if (youtubeId && youtubeId !== (lesson.media?.youtubeId || '')) {
-    meta = await fetchYouTubeMeta(youtubeId);
-    if (!meta) showToast('يوتيوب مردش على الفيديو ده. لو متسجل Private مش هيشتغل هنا.', 'error');
-  }
-
+function editLesson(lesson) {
   const title = promptInput('العنوان', lesson.title);
   if (title === undefined) return;
   const description = promptInput('الوصف', lesson.description) ?? lesson.description;
   const price = promptInput('السعر', String(lesson.price)) ?? String(lesson.price);
+  const youtubeLink = promptInput('رابط YouTube', lesson.media?.youtubeId || '');
+  const youtubeId = youtubeLink === undefined ? lesson.media?.youtubeId || '' : parseYouTubeId(youtubeLink);
+  if (youtubeLink && !youtubeId) {
+    showToast('اللينك مش لينك يوتيوب مفهوم. الفيديو هيتشال من الدرس.', 'error');
+  }
+  const mp4Url = promptInput('MP4 URL', lesson.media?.mp4Url || '') ?? '';
   const status = window.prompt('الحالة (available/unavailable)', lesson.status) || lesson.status;
 
   app.repo.updateLesson(lesson.id, {
     title,
     description,
     price: Number(price) || 0,
-    media: {
-      youtubeId,
-      videoTitle: meta?.title || lesson.media?.videoTitle || '',
-      thumbnail: meta?.thumbnail || (youtubeId ? lesson.media?.thumbnail || youtubeThumbnailUrl(youtubeId) : ''),
-    },
+    media: { youtubeId, mp4Url },
     status,
   });
 
