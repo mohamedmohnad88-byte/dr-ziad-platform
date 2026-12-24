@@ -81,14 +81,14 @@ void main() {
   // light in living tissue: a small hot near-white core, amber as it spreads,
   // then gold trailing off. it has to fall off, not sit at one density, and the
   // amber has to dominate or the whole thing turns to grey fog
-  float hot = exp(-pow(r / (0.10 + 0.07 * grain), 1.3)) * 0.85;
-  float warm = exp(-pow(r / (0.36 + 0.20 * grain), 2.0)) * 0.62;
+  float hot = exp(-pow(r / (0.09 + 0.06 * grain), 1.3)) * 0.55;
+  float warm = exp(-pow(r / (0.34 + 0.19 * grain), 2.0)) * 0.80;
   float trail = exp(-r / (0.62 + 0.30 * grain)) * 0.11;
   float edge = 1.0 - smoothstep(0.42, 0.92, r);
-  float a = (hot + warm + trail) * grain * uIntensity * edge * 0.62;
+  float a = (hot + warm + trail) * grain * uIntensity * edge * 0.46;
 
-  vec3 col = vec3(1.0, 0.94, 0.84) * hot * 0.95;
-  col += vec3(1.0, 0.62, 0.26) * warm * 0.95;
+  vec3 col = vec3(1.0, 0.88, 0.68) * hot * 0.80;
+  col += vec3(1.0, 0.55, 0.20) * warm * 1.05;
   col += vec3(0.92, 0.40, 0.12) * trail * 0.55;
   gl_FragColor = vec4(col * a, a);
   #include <tonemapping_fragment>

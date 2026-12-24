@@ -93,8 +93,11 @@ void main() {
   float g3 = smoothstep(0.45, 0.80, micro);
   float voids = smoothstep(0.48, 0.84, coarse);
   col += vec3(0.80, 0.26, 0.075) * g1 * (0.22 + 1.15 * thickness);
-  col += vec3(0.90, 0.60, 0.28) * g2 * 0.30;
-  col += vec3(1.0, 0.74, 0.44) * g3 * 0.14;
+  // soft cloudy cytoplasm for the grain to sit in, so it is not sand on rock
+  float cloud = smoothstep(0.34, 0.86, fbm2(p * 1.9 + vec3(0.0, uTime * 0.006, 0.0)));
+  col += vec3(0.34, 0.14, 0.05) * cloud * (0.30 + 0.70 * thickness);
+  col += vec3(0.90, 0.60, 0.28) * g2 * 0.16;
+  col += vec3(1.0, 0.74, 0.44) * g3 * 0.06;
   col *= 1.0 - voids * 0.52;
   col = mix(col, col * vec3(1.15, 0.62, 0.55), smoothstep(0.62, 0.98, coarse) * 0.45);
 
@@ -231,7 +234,7 @@ void main() {
   float lump = fbm2(position * 1.7 + vec3(aPhase));
   local += normal * (lump - 0.5) * aScale * 0.42;
   // flatten the cell against the egg: it is a cell lying on a membrane, not a ball
-  local -= aDir * dot(local, aDir) * 0.62;
+  local -= aDir * dot(local, aDir) * 0.30;
   vec3 p = centre + local;
 
   vec4 world = modelMatrix * vec4(p, 1.0);
@@ -276,6 +279,9 @@ void main() {
   vec3 body = mix(vec3(0.70, 0.46, 0.26), vec3(0.80, 0.56, 0.33), vTint);
   vec3 col = mix(skin, body, core);
   col *= 0.78 + 0.30 * key;
+  // a cell is a volume: bright where the light passes through the middle,
+  // falling away to a darker limb, so it never reads as a flat petal
+  col *= 0.42 + 0.92 * smoothstep(0.0, 0.86, ndv);
   col += vec3(1.0, 0.80, 0.52) * pow(core, 2.2) * 0.15;
   // a whisper of grazing edge so the cell has a skin, never a bright chip
   col += vec3(0.95, 0.72, 0.50) * pow(1.0 - ndv, 3.0) * 0.10 * (0.4 + 0.6 * pow(rim, 1.6));
@@ -446,7 +452,7 @@ export class Oocyte {
         tints[idx] = rng()
         squashes[idx * 3] = 0.72 + rng() * 0.55
         squashes[idx * 3 + 1] = 0.72 + rng() * 0.55
-        squashes[idx * 3 + 2] = 0.55 + rng() * 0.35
+        squashes[idx * 3 + 2] = 0.72 + rng() * 0.28
         idx++
       }
     }

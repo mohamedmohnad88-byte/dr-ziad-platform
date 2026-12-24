@@ -250,14 +250,17 @@ export function createHeroScene(container) {
   }
 
   function applyPush(p) {
-    const e = p * p * (3 - 2 * p)
+    // the dolly stops at the contact: that is the deepest frame, where crown,
+    // membrane and fusion read together. past it the camera holds.
+    const pDolly = Math.min(p, PUSH.contactAt)
+    const e = pDolly * pDolly * (3 - 2 * pDolly)
     const driftX = CAMERA_BASE.x + pointer.x * 0.34 + Math.sin(elapsed * 0.21) * 0.06
     const driftY = CAMERA_BASE.y - pointer.y * 0.2
-    camera.position.z = THREE.MathUtils.lerp(CAMERA_BASE.z, isMobile ? 3.5 : 2.45, e)
+    camera.position.z = THREE.MathUtils.lerp(CAMERA_BASE.z, isMobile ? 3.75 : 2.62, e)
     camera.position.x = THREE.MathUtils.lerp(driftX, eggCenter.x + 0.30, e)
     camera.position.y = THREE.MathUtils.lerp(driftY, eggCenter.y + 0.12, e)
     // the aim settles earlier than the dolly, so the contact lands dead centre
-    const eAim = THREE.MathUtils.smoothstep(Math.min(1, p / 0.58), 0, 1)
+    const eAim = THREE.MathUtils.smoothstep(Math.min(1, pDolly / 0.58), 0, 1)
     camera.lookAt(
       THREE.MathUtils.lerp(LOOK_TARGET.x + pointer.x * 0.12, contactPoint.x, eAim),
       THREE.MathUtils.lerp(LOOK_TARGET.y - pointer.y * 0.07, contactPoint.y, eAim),
