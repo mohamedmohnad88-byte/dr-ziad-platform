@@ -166,6 +166,24 @@ nav.scrolled {
   padding: 8rem 2rem 5rem;
 }
 
+/* Legibility scrim: one full-bleed gradient, deepest under the copy column and
+   gone by the portrait, so the photograph keeps its brightness where it matters.
+   The copy sits on the right in RTL, hence 270deg. */
+.hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(270deg,
+    rgba(5, 6, 14, 0.96) 0%,
+    rgba(5, 6, 14, 0.94) 40%,
+    rgba(5, 6, 14, 0.88) 54%,
+    rgba(5, 6, 14, 0.55) 58%,
+    rgba(5, 6, 14, 0.12) 62%,
+    rgba(5, 6, 14, 0) 66%);
+}
+
 /* Decorative particle layer */
 .hero-particles {
   position: absolute;
@@ -222,20 +240,23 @@ nav.scrolled {
   line-height: 1.25;
   letter-spacing: -0.02em;
   margin-bottom: 1.25rem;
+  text-shadow: 0 1px 3px rgba(4, 5, 12, 0.6), 0 3px 18px rgba(4, 5, 12, 0.5);
 }
 .hero h1 .highlight {
   background: linear-gradient(90deg, var(--purple), var(--purple-soft), var(--cyan));
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+  filter: drop-shadow(0 1px 3px rgba(4, 5, 12, 0.6)) drop-shadow(0 3px 16px rgba(4, 5, 12, 0.45));
 }
 
 .hero-desc {
   max-width: 540px;
   font-size: 1.1rem;
-  color: var(--text-mid);
+  color: #D9D8E4;
   line-height: 1.9;
   margin-bottom: 2rem;
+  text-shadow: 0 1px 2px rgba(4, 5, 12, 0.7), 0 2px 12px rgba(4, 5, 12, 0.55);
 }
 
 .hero-actions {
@@ -326,6 +347,15 @@ nav.scrolled {
 }
 @media (max-width: 768px) {
   .hero { padding: 6rem 1.25rem 4rem; }
+  .hero::before {
+    background: linear-gradient(180deg,
+      rgba(5, 6, 14, 0) 0%,
+      rgba(5, 6, 14, 0.06) 20%,
+      rgba(5, 6, 14, 0.42) 40%,
+      rgba(5, 6, 14, 0.80) 56%,
+      rgba(5, 6, 14, 0.94) 70%,
+      rgba(5, 6, 14, 0.96) 100%);
+  }
   .hero .section-inner {
     grid-template-columns: 1fr;
     text-align: center;
