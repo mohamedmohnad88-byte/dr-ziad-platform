@@ -263,18 +263,58 @@ main {
 .status-active { background: rgba(110,231,255,0.2); color: var(--admin-cyan); }
 .status-inactive { background: rgba(169,112,255,0.2); color: var(--admin-purple); }
 
+/* Row actions sit on the panel's own surface. They used to be browser-default
+   buttons: white pills with dark text, louder than the data they act on, and
+   delete looked exactly like edit. */
 .action-btn {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.5rem 1rem;
-  border-radius: var(--admin-radius);
+  justify-content: center;
+  gap: 0.4rem;
+  height: 34px;
+  padding: 0 0.85rem;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--admin-text, #e8ecf3);
+  font: inherit;
   font-size: 0.8rem;
   font-weight: 500;
-  transition: all var(--admin-transition);
+  line-height: 1;
+  white-space: nowrap;
   cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.18s ease;
 }
-.action-btn:hover { transform: translateY(-2px); }
+
+.action-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.2);
+  transform: translateY(-1px);
+}
+
+.action-btn:focus-visible {
+  outline: 2px solid rgba(140, 120, 255, 0.6);
+  outline-offset: 2px;
+}
+
+/* Destructive: the same shape, a quieter red. It reads as danger without
+   shouting over the rest of the row. */
+.action-btn.danger {
+  border-color: rgba(255, 120, 120, 0.28);
+  background: rgba(255, 120, 120, 0.08);
+  color: #ff9b9b;
+}
+
+.action-btn.danger:hover {
+  background: rgba(255, 120, 120, 0.16);
+  border-color: rgba(255, 120, 120, 0.45);
+}
+
+.action-btn[disabled] {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+}
 
 /* Empty State */
 .empty-state {
@@ -885,3 +925,9 @@ main {
 
 .att-btn.is-on { background: rgba(126, 226, 184, 0.22); border-color: rgba(126, 226, 184, 0.6); color: #7ee2b8; }
 .att-btn.is-off { background: rgba(255, 138, 138, 0.18); border-color: rgba(255, 138, 138, 0.55); color: #ff8a8a; }
+
+/* Not set yet is not an error: quiet grey, not red. */
+.muted-missing {
+  color: var(--admin-text-muted, #9aa4b2);
+  font-size: 0.8rem;
+}

@@ -1182,6 +1182,9 @@ body.portal-open #three-container {
 .exam-score.pending strong { color: rgba(255, 255, 255, 0.45); }
 
 .exam-bar {
+  /* flex, so the fill starts at the inline start: on the right in this RTL page.
+     A plain block child would grow from the left and read backwards. */
+  display: flex;
   height: 6px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.08);
@@ -1199,6 +1202,7 @@ body.portal-open #three-container {
   margin: 0;
   font-size: 0.78rem;
   color: var(--muted, #9aa4b2);
+  text-align: start;
 }
 
 /* ─── Attendance sheet ─────────────────────────────────────────────────── */

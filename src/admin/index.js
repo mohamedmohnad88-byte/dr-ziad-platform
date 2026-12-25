@@ -153,8 +153,8 @@ function refreshStudentsTable() {
       return `<div class="student-row">
         <div class="student-name">${escapeHtml(s.name)}</div>
         <div class="student-code">${escapeHtml(s.code)}</div>
-        <div class="student-grade">${s.grade ? escapeHtml(s.grade) : '<span class="missing-phone">بدون صف</span>'}</div>
-        <div class="student-phone">${loginPhone || '<span class="missing-phone">بدون رقم</span>'}</div>
+        <div class="student-grade">${s.grade ? escapeHtml(s.grade) : '<span class="muted-missing">بدون صف</span>'}</div>
+        <div class="student-phone">${loginPhone || '<span class="muted-missing">بدون رقم</span>'}</div>
         <div><span class="status-badge ${s.status}">${s.status === 'active' ? 'نشط' : 'غير نشط'}</span></div>
         <div>${wallet.toFixed(2)} ج.م</div>
         <div class="student-actions">
