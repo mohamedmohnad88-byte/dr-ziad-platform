@@ -177,10 +177,6 @@ main {
 }
 
 /* ─── Students Management ───────────────────────────────── */
-.students {
-  padding: 3rem 0;
-}
-
 .controls {
   display: flex;
   gap: 1rem;
@@ -1176,8 +1172,10 @@ main {
 
 /* The nav is fixed at 72px, so every section has to start below it or its
    title hides behind the bar. #dashboard used to carry 3rem on its own, which
-   was not enough either. */
+   was not enough either, and #students carried its own .students rule that
+   this one replaces. */
 .dashboard,
+.students-section,
 .lessons-section,
 .attendance-section,
 .recharge-section,
@@ -1192,6 +1190,7 @@ main {
 
 @media (max-width: 720px) {
   .dashboard,
+  .students-section,
   .lessons-section,
   .attendance-section,
   .recharge-section,
