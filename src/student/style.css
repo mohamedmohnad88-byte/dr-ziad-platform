@@ -1128,3 +1128,102 @@ body.portal-open #three-container {
 }
 
 .btn.is-busy { opacity: 0.75; cursor: progress; }
+
+/* ─── Exams and grades ─────────────────────────────────────────────────── */
+.exams-summary {
+  font-size: 0.85rem;
+  color: var(--muted, #9aa4b2);
+}
+
+.student-exams {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 14px;
+}
+
+.exam-card {
+  padding: 16px;
+  border-radius: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.exam-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.exam-date {
+  font-size: 0.78rem;
+  color: var(--muted, #9aa4b2);
+  letter-spacing: 0.02em;
+}
+
+.exam-card h4 {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+.exam-score {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.exam-score strong { font-size: 1.7rem; line-height: 1; }
+.exam-score span { font-size: 0.8rem; color: var(--muted, #9aa4b2); }
+.exam-score.good strong { color: #7ee2b8; }
+.exam-score.ok strong { color: #ffd479; }
+.exam-score.weak strong { color: #ff8a8a; }
+.exam-score.pending strong { color: rgba(255, 255, 255, 0.45); }
+
+.exam-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.exam-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #8c78ff, #4fd1c5);
+}
+
+.exam-percent {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--muted, #9aa4b2);
+}
+
+/* ─── Attendance sheet ─────────────────────────────────────────────────── */
+.attendance-table {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 420px;
+  overflow-y: auto;
+}
+
+.attendance-row {
+  display: grid;
+  grid-template-columns: 1fr 110px 36px;
+  gap: 10px;
+  align-items: center;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  font-size: 0.9rem;
+}
+
+.attendance-date { font-size: 0.78rem; color: var(--muted, #9aa4b2); }
+
+.att-mark { text-align: center; font-weight: 700; }
+.att-mark.ok { color: #7ee2b8; }
+.att-mark.no { color: #ff8a8a; }
+.att-mark.none { color: rgba(255, 255, 255, 0.35); }

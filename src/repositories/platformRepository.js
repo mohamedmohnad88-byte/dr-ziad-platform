@@ -90,7 +90,7 @@ export class PlatformRepository {
     return normalizePhone(student.guardianPhone) || normalizePhone(student.phone) || '';
   }
 
-  createStudent({ id = null, name, code, guardianPhone = '', phone = '', email = '', notes = '', status = 'active' } = {}) {
+  createStudent({ id = null, name, code, guardianPhone = '', phone = '', email = '', notes = '', status = 'active', grade = '' } = {}) {
     const normalizedCode = normalizeStudentCode(code);
     if (!normalizedCode) throw new StudentCodeRequiredError();
     if (this.isStudentCodeTaken(normalizedCode)) throw new StudentCodeTakenError();
@@ -106,6 +106,9 @@ export class PlatformRepository {
       // Contact only, and the address Firebase sends a password reset to.
       email: String(email ?? '').trim().toLowerCase(),
       notes: notes || '',
+      // الصف: first secondary, second, third. Free text so the admin can write
+      // whatever his school calls it, but the roster and the exam sheets group by it.
+      grade: String(grade || '').trim(),
       status,
       joined: new Date().toISOString().split('T')[0],
     };
@@ -637,14 +640,18 @@ export class PlatformRepository {
     return this.getById('exams', id);
   }
 
+  // An exam is a thing a grade is attached to: a quiz on one lesson (حصة) or a
+  // comprehensive exam (شامل). Questions are gone from this model on purpose; the
+  // admin writes the mark he gave in class, and the student sees it.
   createExam(payload) {
     const exam = {
       id: generateId('exam'),
       title: payload.title || 'امتحان جديد',
-      description: payload.description || '',
-      questions: payload.questions || [],
-      submissions: [],
-      status: payload.status || 'draft',
+      type: payload.type === 'lesson' ? 'lesson' : 'comprehensive',
+      lessonId: payload.lessonId || '',
+      date: payload.date || new Date().toISOString().split('T')[0],
+      maxScore: Number(payload.maxScore) || 0,
+      published: payload.published !== false,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
@@ -662,7 +669,53 @@ export class PlatformRepository {
   deleteExam(id) {
     const existed = this.getById('exams', id);
     this.remove('exams', id);
+    this.getAll('grades')
+      .filter((g) => String(g.examId) === String(id))
+      .forEach((g) => this.remove('grades', g.id));
     return existed;
+  }
+
+  // ─── Grades ───────────────────────────────────────────────
+  // Keyed <examId>_<studentId>, so a student added after the exam exists simply
+  // has no row yet and reads as "لم يُرصد" instead of disappearing.
+  gradeId(examId, studentId) {
+    return `${examId}_${studentId}`;
+  }
+
+  listGrades() {
+    return this.getAll('grades');
+  }
+
+  listGradesForStudent(studentId) {
+    return this.getAll('grades').filter((g) => String(g.studentId) === String(studentId));
+  }
+
+  listGradesForExam(examId) {
+    return this.getAll('grades').filter((g) => String(g.examId) === String(examId));
+  }
+
+  getGrade(examId, studentId) {
+    return this.getById('grades', this.gradeId(examId, studentId));
+  }
+
+  setGrade({ examId, studentId, score, gradedAt = null }) {
+    const id = this.gradeId(examId, studentId);
+    const value = score === '' || score === null || score === undefined ? null : Number(score);
+    if (value !== null && (!Number.isFinite(value) || value < 0)) {
+      throw new Error('الدرجة لازم تكون رقم صفر أو أكبر');
+    }
+    const record = {
+      id,
+      examId,
+      studentId,
+      score: value,
+      gradedAt: gradedAt || new Date().toISOString(),
+    };
+    const existing = this.getById('grades', id);
+    if (existing) return this.update('grades', id, record);
+    // idField, so the document id is the pair key rather than a random one: the
+    // same exam and student can only ever have one row.
+    return this.create('grades', record, { idField: 'id' });
   }
 
   submitExam({ examId, studentId, answers = [] }) {

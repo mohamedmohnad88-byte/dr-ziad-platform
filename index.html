@@ -351,6 +351,26 @@
                   <!-- Lessons will be injected here -->
                 </div>
               </section>
+
+              <section class="student-section">
+                <div class="section-header">
+                  <h3>الامتحانات والدرجات</h3>
+                  <span id="exams-summary" class="exams-summary"></span>
+                </div>
+                <div id="student-exams" class="student-exams">
+                  <p class="empty-state">جاري تحميل الامتحانات…</p>
+                </div>
+              </section>
+
+              <section class="student-section">
+                <div class="section-header">
+                  <h3>سجل الحضور</h3>
+                  <span id="attendance-summary" class="exams-summary"></span>
+                </div>
+                <div id="student-attendance" class="attendance-table">
+                  <p class="empty-state">جاري تحميل سجل الحضور…</p>
+                </div>
+              </section>
             </div>
           </div>
         </div>
@@ -376,6 +396,44 @@
     <div id="portal-toast" class="portal-toast" role="status" aria-live="polite" hidden></div>
 
     <script type="module" src="/src/main.js"></script>
-    <script type="module" src="/src/student/index.js"></script>
+    <script type="module">
+      // The student portal carries Firebase and the whole platform with it. A
+      // visitor reading the landing page never needs it, so it is fetched only
+      // when they ask for the portal, or when a session is already open.
+      const PORTAL_FLAG = 'dr-ziad-portal-open';
+      let portalLoading = null;
+      const loadPortal = () => {
+        if (!portalLoading) {
+          portalLoading = import('/src/student/index.js').then((mod) => {
+            window.__portalReady = true;
+            return mod;
+          });
+        }
+        return portalLoading;
+      };
+      if (location.hash === '#portal' || sessionStorage.getItem(PORTAL_FLAG) === '1') {
+        loadPortal();
+      }
+      document.querySelectorAll('[data-portal-entry], a[href="#portal"]').forEach((el) => {
+        el.addEventListener('click', () => { loadPortal(); }, { passive: true });
+      });
+      // The login form lives in the page markup, so a student who lands on
+      // /#portal or types straight into it must still be able to sign in: the
+      // module is fetched on first focus, and a submit that beats the fetch is
+      // held and re-sent once the module is in.
+      const loginForm = document.getElementById('login-form');
+      if (loginForm) {
+        loginForm.addEventListener('focusin', () => { loadPortal(); }, { passive: true });
+        loginForm.addEventListener('submit', (event) => {
+          if (window.__portalReady) return;
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          loadPortal().then(() => {
+            window.__portalReady = true;
+            loginForm.requestSubmit();
+          });
+        }, true);
+      }
+    </script>
   </body>
 </html>

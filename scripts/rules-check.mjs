@@ -211,6 +211,19 @@ try {
   check('the wallet holds the sum of both codes', Number(await field(STUDENT, `wallets/${STUDENT}`, 'balance')), 95);
   check('a student still cannot list the whole ledger', await request(STUDENT, 'transactions'), 403);
 
+  // ─── exams and grades ─────────────────────────────────────────────────
+  await request('owner', 'exams/exam_pub', { method: 'PATCH', body: { fields: { title: S('امتحان'), type: S('comprehensive'), maxScore: N(20), published: B(true) } } });
+  await request('owner', 'exams/exam_draft', { method: 'PATCH', body: { fields: { title: S('مسودة'), type: S('comprehensive'), maxScore: N(20), published: B(false) } } });
+  await request('owner', `grades/exam_pub_${STUDENT}`, { method: 'PATCH', body: { fields: { examId: S('exam_pub'), studentId: S(STUDENT), score: N(17) } } });
+  await request('owner', `grades/exam_pub_${OTHER}`, { method: 'PATCH', body: { fields: { examId: S('exam_pub'), studentId: S(OTHER), score: N(9) } } });
+  check('a student reads a published exam', await request(STUDENT, 'exams/exam_pub'), 200);
+  check('a student cannot read an unpublished exam', await request(STUDENT, 'exams/exam_draft'), 403);
+  check('a student reads their own grade', await request(STUDENT, `grades/exam_pub_${STUDENT}`), 200);
+  check('a student cannot read another student\'s grade', await request(STUDENT, `grades/exam_pub_${OTHER}`), 403);
+  check('a student cannot write a grade for themselves', await request(STUDENT, `grades/exam_pub_${STUDENT}`, { method: 'PATCH', body: { fields: { score: N(20) } } }), 403);
+  check('a student cannot create an exam', await request(STUDENT, 'exams/exam_x', { method: 'PATCH', body: { fields: { title: S('x'), published: B(true) } } }), 403);
+  check('the admin writes a grade', await request(ADMIN, `grades/exam_pub_${OTHER}`, { method: 'PATCH', body: { fields: { examId: S('exam_pub'), studentId: S(OTHER), score: N(11) } } }), 200);
+
   check('the admin writes a lesson', await request(ADMIN, 'lessons/lesson_admin', { method: 'PATCH', body: { fields: { title: S('x'), price: N(0) } } }), 200);
   check('the admin credits a wallet', await request(ADMIN, `wallets/${OTHER}`, { method: 'PATCH', body: { fields: { balance: N(500) } } }), 200);
 } finally {

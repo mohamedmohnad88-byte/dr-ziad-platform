@@ -254,8 +254,22 @@ service cloud.firestore {
     }
 
     // ─── Exams, settings ─────────────────────────────────────────────────
+    // ─── Exams and grades ────────────────────────────────────────────────
+    // An exam is a title, a type (حصة or شامل), a date and a maximum score. A
+    // student may read only a published one, and the list rule only passes for a
+    // query that says published == true, so an unpublished exam cannot leak.
     match /exams/{examId} {
-      allow read, write: if isAdmin();
+      allow get: if isAdmin() || (signedIn() && resource.data.get('published', false) == true);
+      allow list: if isAdmin() || (signedIn() && resource.data.get('published', false) == true);
+      allow write: if isAdmin();
+    }
+
+    // A grade belongs to one exam and one student. The student may read their own
+    // and only their own; the admin writes every one.
+    match /grades/{gradeId} {
+      allow get: if isAdmin() || (signedIn() && resource.data.studentId == request.auth.uid);
+      allow list: if isAdmin() || (signedIn() && resource.data.studentId == request.auth.uid);
+      allow write: if isAdmin();
     }
 
     match /meta/{docId} {

@@ -21,11 +21,12 @@ const DOC_COLLECTIONS = [
   'transactions',
   'announcements',
   'exams',
+  'grades',
   'recharges',
 ];
 
 // Collections that only an admin loads.
-const ADMIN_ONLY_COLLECTIONS = ['exams'];
+const ADMIN_ONLY_COLLECTIONS = [];
 
 function emptyData() {
   return {
@@ -40,6 +41,7 @@ function emptyData() {
     resources: [],
     announcements: [],
     exams: [],
+    grades: [],
     recharges: [],
     settings: {
       platform: {
@@ -120,6 +122,10 @@ export class FirestoreStore {
       );
       this.subscribeCollection('lessons');
       this.subscribeCollection('announcements', where('published', '==', true));
+      // Only what a student may see: exams the admin published, and their own
+      // grades. The rules refuse an unfiltered list, so the filters are the query.
+      this.subscribeCollection('exams', where('published', '==', true));
+      this.subscribeCollection('grades', where('studentId', '==', uid));
     }
 
     await this.waitForFirstSnapshots();

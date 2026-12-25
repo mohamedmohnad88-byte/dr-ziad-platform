@@ -20,6 +20,15 @@ let selectedAttendanceLesson = null;
 
 // ─── Helpers ──────────────────────────────────────────────────────────────
 
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 function showToast(message, type = 'success') {
   const toast = document.createElement('div');
   toast.className = `toast toast-${type}`;
@@ -142,14 +151,16 @@ function refreshStudentsTable() {
       const wallet = app.wallet.getBalance(s.id);
       const loginPhone = app.repo.getStudentLoginPhone(s);
       return `<div class="student-row">
-        <div class="student-name">${s.name}</div>
-        <div class="student-code">${s.code}</div>
+        <div class="student-name">${escapeHtml(s.name)}</div>
+        <div class="student-code">${escapeHtml(s.code)}</div>
+        <div class="student-grade">${s.grade ? escapeHtml(s.grade) : '<span class="missing-phone">بدون صف</span>'}</div>
         <div class="student-phone">${loginPhone || '<span class="missing-phone">بدون رقم</span>'}</div>
         <div><span class="status-badge ${s.status}">${s.status === 'active' ? 'نشط' : 'غير نشط'}</span></div>
         <div>${wallet.toFixed(2)} ج.م</div>
         <div class="student-actions">
           <button class="action-btn" data-action="edit-student" data-id="${s.id}">تعديل</button>
           <button class="action-btn" data-action="student-credentials" data-id="${s.id}">بيانات الدخول</button>
+          <button class="action-btn" data-action="student-attendance" data-id="${s.id}">الحضور</button>
           <button class="action-btn" data-action="toggle-student" data-id="${s.id}">${s.status === 'active' ? 'تعطيل' : 'تفعيل'}</button>
           <button class="action-btn" data-action="zero-balance" data-id="${s.id}">تصفير الرصيد</button>
           <button class="action-btn danger" data-action="delete-student" data-id="${s.id}">حذف</button>
@@ -159,9 +170,60 @@ function refreshStudentsTable() {
     .join('');
 }
 
+// One student, every session, ✓ or ✗ next to it. This is the sheet he asked for:
+// a long list rather than a per-lesson grid.
+let attendanceStudentId = null;
+
+function openStudentAttendance(student) {
+  attendanceStudentId = student.id;
+  const el = document.getElementById('student-attendance');
+  document.getElementById('student-attendance-title').textContent = `حضور: ${student.name}`;
+  const lessons = app.repo.listLessons().slice().sort((a, b) => String(a.date || a.publishedAt || '').localeCompare(String(b.date || b.publishedAt || '')));
+  const records = new Map(
+    app.repo.getAttendanceForStudent(student.id).map((a) => [String(a.lessonId), a.status]),
+  );
+  const present = [...records.values()].filter((v) => v === 'present').length;
+  const marked = records.size;
+  document.getElementById('student-attendance-hint').textContent = marked
+    ? `${present} حاضر من ${marked} حصة مرصودة، من إجمالي ${lessons.length} حصة.`
+    : 'لسه مفيش حضور مرصود للطالب ده.';
+  document.getElementById('student-attendance-table').innerHTML = lessons.length
+    ? lessons
+        .map((lesson) => {
+          const status = records.get(String(lesson.id)) || '';
+          return `<div class="attendance-line" data-lesson="${lesson.id}">
+            <span class="attendance-lesson">${escapeHtml(lesson.title)}<em>${escapeHtml(lesson.date || lesson.publishedAt?.slice(0, 10) || '')}</em></span>
+            <button type="button" class="att-btn ${status === 'present' ? 'is-on' : ''}" data-status="present" aria-label="حاضر">✓</button>
+            <button type="button" class="att-btn ${status === 'absent' ? 'is-off' : ''}" data-status="absent" aria-label="غائب">✗</button>
+          </div>`;
+        })
+        .join('')
+    : '<div class="empty-message">لا توجد حصص بعد</div>';
+  el.hidden = false;
+}
+
+async function markAttendanceFromSheet(line, status) {
+  if (!attendanceStudentId) return;
+  const lessonId = line.dataset.lesson;
+  try {
+    app.repo.upsertAttendance(attendanceStudentId, lessonId, status);
+    line.querySelectorAll('.att-btn').forEach((b) => b.classList.remove('is-on', 'is-off'));
+    line.querySelector(`.att-btn[data-status="${status}"]`).classList.add(status === 'present' ? 'is-on' : 'is-off');
+    await persist('تم تسجيل الحضور');
+    refreshDashboard();
+  } catch (error) {
+    showToast(describeRefusal(error), 'error');
+  }
+}
+
 function handleStudentAction(action, id) {
   const student = app.repo.getStudent(id);
   if (!student) return;
+
+  if (action === 'student-attendance') {
+    openStudentAttendance(student);
+    return;
+  }
 
   if (action === 'delete-student') {
     if (confirmAction(`هل تريد حذف الطالب "${student.name}" نهائياً؟`)) {
@@ -223,6 +285,7 @@ function openStudentModal(student = null) {
 
   studentFormEl('student-modal-title').textContent = student ? 'تعديل بيانات الطالب' : 'إضافة طالب جديد';
   studentFormEl('f-student-name').value = student?.name || '';
+  if (studentFormEl('f-student-grade')) studentFormEl('f-student-grade').value = student?.grade || '';
   studentFormEl('f-student-code').value = student?.code || '';
   studentFormEl('f-guardian-phone').value = student?.guardianPhone || '';
   studentFormEl('f-student-phone').value = student?.phone || '';
@@ -248,6 +311,7 @@ async function saveStudentForm(event) {
 
   const name = studentFormEl('f-student-name').value.trim();
   const code = studentFormEl('f-student-code').value.trim();
+  const grade = studentFormEl('f-student-grade') ? studentFormEl('f-student-grade').value.trim() : '';
   const guardianPhone = studentFormEl('f-guardian-phone').value.trim();
   const phone = studentFormEl('f-student-phone').value.trim();
   const email = studentFormEl('f-student-email').value.trim();
@@ -271,7 +335,7 @@ async function saveStudentForm(event) {
   try {
     if (editingStudentId) {
       // The phone is contact data. Editing it must never change a password.
-      app.repo.updateStudent(editingStudentId, { name, code, guardianPhone, phone, email, notes });
+      app.repo.updateStudent(editingStudentId, { name, code, grade, guardianPhone, phone, email, notes });
       showToast('تم تحديث بيانات الطالب');
     } else {
       // The one place a student password is decided: a readable one, generated
@@ -279,7 +343,7 @@ async function saveStudentForm(event) {
       // phone number.
       const password = generateReadablePassword();
       const { uid } = await createStudentAccount({ code, password });
-      const student = app.repo.createStudent({ id: uid, name, code, guardianPhone, phone, email, notes });
+      const student = app.repo.createStudent({ id: uid, name, code, grade, guardianPhone, phone, email, notes });
       sessionPasswords.set(String(student.id), password);
       closeStudentModal();
       refreshStudentsTable();
@@ -924,60 +988,183 @@ function deleteAnnouncement(id) {
 
 // ─── Exams ────────────────────────────────────────────────────────────────
 
+function examTypeLabel(type) {
+  return type === 'lesson' ? 'امتحان حصة' : 'امتحان شامل';
+}
+
 function refreshExamsList() {
   const container = document.getElementById('exams-list');
-  const exams = app.repo.listExams().sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  const exams = app.repo.listExams().sort((a, b) => new Date(b.date || b.createdAt) - new Date(a.date || a.createdAt));
 
   if (!exams.length) {
-    container.innerHTML = '<div class="empty-message">لا توجد امتحانات</div>';
+    container.innerHTML = '<div class="empty-message">لا توجد امتحانات بعد</div>';
     return;
   }
 
+  const grades = app.repo.listGrades();
   container.innerHTML = exams
-    .map((e) => `<div class="lesson-item glass">
-      <div class="lesson-item-info">
-        <h4>${e.title}</h4>
-        <p>${e.description}</p>
-        <div class="lesson-meta">
-          <span>عدد الأسئلة: ${e.questions.length}</span>
-          <span>عدد المحاولات: ${e.submissions.length}</span>
+    .map((e) => {
+      const lesson = e.lessonId ? app.repo.getLesson(e.lessonId) : null;
+      const marked = grades.filter((g) => String(g.examId) === String(e.id) && g.score !== null && g.score !== undefined).length;
+      return `<div class="lesson-item glass">
+        <div class="lesson-item-info">
+          <h4>${escapeHtml(e.title)} <span class="badge ${e.type === 'lesson' ? 'free' : 'purchased'}">${examTypeLabel(e.type)}</span></h4>
+          <p>${lesson ? escapeHtml(lesson.title) : 'امتحان عام'} — ${escapeHtml(e.date || '')}</p>
+          <div class="lesson-meta">
+            <span>من ${Number(e.maxScore) || 0}</span>
+            <span>${marked} درجة مرصودة</span>
+            <span>${e.published ? 'منشور' : 'مسودة'}</span>
+          </div>
         </div>
-      </div>
-      <div class="lesson-actions">
-        <button class="action-btn danger" data-action="delete-exam" data-id="${e.id}">حذف</button>
-      </div>
-    </div>`)
+        <div class="lesson-actions">
+          <button class="action-btn" data-action="exam-grades" data-id="${e.id}">الدرجات</button>
+          <button class="action-btn" data-action="edit-exam" data-id="${e.id}">تعديل</button>
+          <button class="action-btn danger" data-action="delete-exam" data-id="${e.id}">حذف</button>
+        </div>
+      </div>`;
+    })
     .join('');
 }
 
-function addExam() {
-  const title = promptInput('عنوان الامتحان');
-  if (!title) return;
-  const description = promptInput('وصف (اختياري)') || '';
-
-  const questionsJson = promptInput(
-    'أسئلة الامتحان بصيغة JSON: [{"text":"...","options":["a","b"],"correctIndex":0}]'
-  );
-  if (!questionsJson) {
-    showToast('يجب إدخال أسئلة الامتحان', 'error');
-    return;
-  }
-
-  try {
-    const questions = JSON.parse(questionsJson);
-    if (!Array.isArray(questions)) throw new Error('must be array');
-    app.repo.createExam({ title, description, questions, status: 'published' });
-    showToast('تم إنشاء الامتحان');
+function deleteExam(id) {
+  const exam = app.repo.getExam(id);
+  if (!exam) return;
+  if (confirmAction(`هل تريد حذف "${exam.title}" وكل درجاته؟`)) {
+    app.repo.deleteExam(id);
     refreshExamsList();
-  } catch (err) {
-    showToast('صيغة الأسئلة غير صحيحة', 'error');
+    persist('تم حذف الامتحان');
   }
 }
 
-function deleteExam(id) {
-  if (confirmAction('هل تريد حذف هذا الامتحان؟')) {
-    app.repo.deleteExam(id);
+// ─── Exam editor ─────────────────────────────────────────────────────────
+let editingExamId = null;
+const examEl = (id) => document.getElementById(id);
+
+function setExamError(message) {
+  const el = examEl('exam-form-error');
+  if (!el) return;
+  el.textContent = message || '';
+  el.hidden = !message;
+}
+
+function refreshExamLessonOptions(selectedId = '') {
+  const select = examEl('f-exam-lesson');
+  if (!select) return;
+  const lessons = app.repo.listLessons();
+  select.innerHTML =
+    '<option value="">بدون حصة محددة</option>' +
+    lessons.map((l) => `<option value="${l.id}"${l.id === selectedId ? ' selected' : ''}>${escapeHtml(l.title)}</option>`).join('');
+}
+
+function openExamEditor(exam = null) {
+  editingExamId = exam?.id || null;
+  examEl('exam-editor-title').textContent = exam ? 'تعديل الامتحان' : 'امتحان جديد';
+  examEl('f-exam-title').value = exam?.title || '';
+  examEl('f-exam-type').value = exam?.type === 'lesson' ? 'lesson' : 'comprehensive';
+  examEl('f-exam-max').value = String(exam?.maxScore ?? 20);
+  examEl('f-exam-date').value = exam?.date || new Date().toISOString().split('T')[0];
+  examEl('f-exam-published').checked = exam ? exam.published !== false : true;
+  refreshExamLessonOptions(exam?.lessonId || '');
+  examEl('exam-lesson-field').hidden = examEl('f-exam-type').value !== 'lesson';
+  setExamError('');
+  examEl('exam-editor').hidden = false;
+  setTimeout(() => examEl('f-exam-title').focus(), 30);
+}
+
+function closeExamEditor() {
+  examEl('exam-editor').hidden = true;
+}
+
+async function saveExamFromEditor() {
+  if (!panelReady()) return;
+  const title = examEl('f-exam-title').value.trim();
+  if (!title) {
+    setExamError('اكتب عنوان الامتحان.');
+    return;
+  }
+  const maxScore = Number(examEl('f-exam-max').value.trim() || 0);
+  if (!Number.isFinite(maxScore) || maxScore <= 0) {
+    setExamError('الدرجة النهائية لازم تكون رقم أكبر من صفر.');
+    return;
+  }
+  const type = examEl('f-exam-type').value === 'lesson' ? 'lesson' : 'comprehensive';
+  const payload = {
+    title,
+    type,
+    lessonId: type === 'lesson' ? examEl('f-exam-lesson').value : '',
+    date: examEl('f-exam-date').value || new Date().toISOString().split('T')[0],
+    maxScore,
+    published: examEl('f-exam-published').checked,
+  };
+  const saveBtn = examEl('exam-save');
+  const wasEditing = Boolean(editingExamId);
+  saveBtn.disabled = true;
+  try {
+    if (wasEditing) app.repo.updateExam(editingExamId, payload);
+    else app.repo.createExam(payload);
     refreshExamsList();
+    closeExamEditor();
+    await persist(wasEditing ? 'تم تحديث الامتحان' : 'تم إنشاء الامتحان');
+  } catch (error) {
+    setExamError(describeRefusal(error));
+  } finally {
+    saveBtn.disabled = false;
+  }
+}
+
+// ─── Grades for one exam ─────────────────────────────────────────────────
+let gradingExamId = null;
+
+function openExamGrades(exam) {
+  gradingExamId = exam.id;
+  examEl('exam-grades-title').textContent = `درجات: ${exam.title}`;
+  examEl('exam-grades-hint').textContent =
+    `الدرجة النهائية ${Number(exam.maxScore) || 0}. اكتب درجة كل طالب، ولو الطالب لسه مامتحنش سيبها فاضية.`;
+  const students = app.repo.listStudents().slice().sort((a, b) => String(a.grade || '').localeCompare(String(b.grade || '')) || a.name.localeCompare(b.name));
+  const grades = app.repo.listGradesForExam(exam.id);
+  const byStudent = new Map(grades.map((g) => [String(g.studentId), g]));
+
+  examEl('exam-grades-table').innerHTML = students.length
+    ? students
+        .map((st) => {
+          const g = byStudent.get(String(st.id));
+          const value = g && g.score !== null && g.score !== undefined ? g.score : '';
+          return `<label class="grade-row">
+            <span class="grade-name">${escapeHtml(st.name)}<em>${escapeHtml(st.code)}</em></span>
+            <span class="grade-class">${st.grade ? escapeHtml(st.grade) : '—'}</span>
+            <input type="number" class="grade-input" min="0" max="${Number(exam.maxScore) || ''}" step="0.5" inputmode="decimal"
+                   data-student="${st.id}" value="${value}" placeholder="—">
+          </label>`;
+        })
+        .join('')
+    : '<div class="empty-message">لا يوجد طلاب بعد</div>';
+  examEl('exam-grades').hidden = false;
+}
+
+async function saveGrade(input) {
+  const exam = app.repo.getExam(gradingExamId);
+  if (!exam) return;
+  const raw = input.value.trim();
+  const score = raw === '' ? null : Number(raw);
+  if (score !== null) {
+    if (!Number.isFinite(score) || score < 0) {
+      showToast('الدرجة لازم تكون رقم صفر أو أكبر', 'error');
+      return;
+    }
+    if (Number(exam.maxScore) && score > Number(exam.maxScore)) {
+      showToast(`الدرجة أكبر من النهائي (${exam.maxScore})`, 'error');
+      return;
+    }
+  }
+  input.classList.add('is-busy');
+  try {
+    app.repo.setGrade({ examId: exam.id, studentId: input.dataset.student, score });
+    await persist(score === null ? 'تم مسح الدرجة' : 'تم حفظ الدرجة');
+    refreshExamsList();
+  } catch (error) {
+    showToast(describeRefusal(error), 'error');
+  } finally {
+    input.classList.remove('is-busy');
   }
 }
 
@@ -1159,11 +1346,38 @@ function startDashboard() {
   });
 
   // Exams
-  document.getElementById('add-exam-btn').addEventListener('click', addExam);
+  document.getElementById('add-exam-btn').addEventListener('click', () => openExamEditor());
+  document.getElementById('exam-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    saveExamFromEditor();
+  });
+  document.getElementById('f-exam-type').addEventListener('change', (event) => {
+    document.getElementById('exam-lesson-field').hidden = event.target.value !== 'lesson';
+  });
+  document.getElementById('exam-editor').addEventListener('click', (event) => {
+    if (event.target.id === 'exam-editor' || event.target.closest('[data-close-modal]')) closeExamEditor();
+  });
+  document.getElementById('student-attendance').addEventListener('click', (event) => {
+    if (event.target.id === 'student-attendance' || event.target.closest('[data-close-modal]')) {
+      document.getElementById('student-attendance').hidden = true;
+      return;
+    }
+    const btn = event.target.closest('.att-btn');
+    if (btn) markAttendanceFromSheet(btn.closest('.attendance-line'), btn.dataset.status);
+  });
+  document.getElementById('exam-grades').addEventListener('click', (event) => {
+    if (event.target.id === 'exam-grades' || event.target.closest('[data-close-modal]')) document.getElementById('exam-grades').hidden = true;
+  });
+  document.getElementById('exam-grades-table').addEventListener('change', (event) => {
+    const input = event.target.closest('.grade-input');
+    if (input) saveGrade(input);
+  });
   document.getElementById('exams-list').addEventListener('click', (e) => {
     const btn = e.target.closest('button');
     if (!btn) return;
     if (btn.dataset.action === 'delete-exam') deleteExam(btn.dataset.id);
+    if (btn.dataset.action === 'edit-exam') openExamEditor(app.repo.getExam(btn.dataset.id));
+    if (btn.dataset.action === 'exam-grades') openExamGrades(app.repo.getExam(btn.dataset.id));
   });
 
   // Settings

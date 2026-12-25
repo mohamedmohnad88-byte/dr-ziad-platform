@@ -255,6 +255,8 @@ function renderDashboard() {
   statAttendanceEl.textContent = `${attSummary.presentRate}%`;
 
   renderLessons(activeFilter);
+  renderExams();
+  renderAttendanceSheet();
   renderAnnouncements();
 }
 
@@ -324,6 +326,116 @@ function renderLessons(filter = 'all') {
       </div>
     </article>
   `;
+    })
+    .join('');
+}
+
+// The exams a student sees: published ones, each with the mark the admin entered
+// for them. A student with no mark yet reads "لم تُرصد" rather than a zero.
+function renderExams() {
+  const container = document.getElementById('student-exams');
+  const summaryEl = document.getElementById('exams-summary');
+  if (!container || !app || !currentStudent) return;
+
+  const exams = app.repo
+    .listExams()
+    .filter((e) => e.published !== false)
+    .sort((a, b) => new Date(b.date || b.createdAt) - new Date(a.date || a.createdAt));
+
+  if (!exams.length) {
+    container.innerHTML = '<p class="empty-state">لا توجد امتحانات منشورة بعد</p>';
+    if (summaryEl) summaryEl.textContent = '';
+    return;
+  }
+
+  const grades = app.repo.listGradesForStudent(currentStudent.id);
+  const byExam = new Map(grades.map((g) => [String(g.examId), g]));
+  const scored = exams
+    .map((e) => ({ exam: e, grade: byExam.get(String(e.id)) }))
+    .filter((row) => row.grade && row.grade.score !== null && row.grade.score !== undefined);
+
+  if (summaryEl) {
+    if (!scored.length) {
+      summaryEl.textContent = '';
+    } else {
+      const percent =
+        scored.reduce((sum, row) => {
+          const max = Number(row.exam.maxScore) || 0;
+          return sum + (max > 0 ? (Number(row.grade.score) / max) * 100 : 0);
+        }, 0) / scored.length;
+      summaryEl.textContent = `متوسطك ${percent.toFixed(0)}% في ${scored.length} امتحان`;
+    }
+  }
+
+  container.innerHTML = exams
+    .map((exam) => {
+      const grade = byExam.get(String(exam.id));
+      const hasScore = grade && grade.score !== null && grade.score !== undefined;
+      const max = Number(exam.maxScore) || 0;
+      const percent = hasScore && max > 0 ? Math.min(100, Math.round((Number(grade.score) / max) * 100)) : null;
+      const tone = percent === null ? 'pending' : percent >= 75 ? 'good' : percent >= 50 ? 'ok' : 'weak';
+      return `
+      <article class="exam-card glass">
+        <div class="exam-card-head">
+          <span class="badge ${exam.type === 'lesson' ? 'free' : 'purchased'}">${exam.type === 'lesson' ? 'امتحان حصة' : 'امتحان شامل'}</span>
+          <span class="exam-date">${escapeHtml(exam.date || '')}</span>
+        </div>
+        <h4>${escapeHtml(exam.title)}</h4>
+        <div class="exam-score ${tone}">
+          ${
+            hasScore
+              ? `<strong>${Number(grade.score)}</strong><span>من ${max}</span>`
+              : `<strong>—</strong><span>لم تُرصد</span>`
+          }
+        </div>
+        ${
+          percent === null
+            ? ''
+            : `<div class="exam-bar"><span style="width:${percent}%"></span></div><p class="exam-percent">${percent}%</p>`
+        }
+      </article>`;
+    })
+    .join('');
+}
+
+// Every session, with ✓ or ✗ next to it, the way he asked for it: a long list a
+// student can read in one look rather than a percentage with no detail.
+function renderAttendanceSheet() {
+  const container = document.getElementById('student-attendance');
+  const summaryEl = document.getElementById('attendance-summary');
+  if (!container || !app || !currentStudent) return;
+
+  const lessons = app.repo
+    .listLessons()
+    .slice()
+    .sort((a, b) => String(b.date || b.publishedAt || '').localeCompare(String(a.date || a.publishedAt || '')));
+  const records = new Map(
+    app.repo.getAttendanceForStudent(currentStudent.id).map((a) => [String(a.lessonId), a.status]),
+  );
+
+  if (!lessons.length) {
+    container.innerHTML = '<p class="empty-state">لا توجد حصص مسجلة بعد</p>';
+    if (summaryEl) summaryEl.textContent = '';
+    return;
+  }
+
+  const present = lessons.filter((l) => records.get(String(l.id)) === 'present').length;
+  const absent = lessons.filter((l) => records.get(String(l.id)) === 'absent').length;
+  if (summaryEl) {
+    summaryEl.textContent = absent + present
+      ? `حضرت ${present} وغبت ${absent} من ${lessons.length} حصة`
+      : 'لسه مفيش حضور مرصود';
+  }
+
+  container.innerHTML = lessons
+    .map((lesson) => {
+      const status = records.get(String(lesson.id)) || '';
+      const mark = status === 'present' ? '<span class="att-mark ok">✓</span>' : status === 'absent' ? '<span class="att-mark no">✗</span>' : '<span class="att-mark none">—</span>';
+      return `<div class="attendance-row">
+        <span class="attendance-title">${escapeHtml(lesson.title)}</span>
+        <span class="attendance-date">${escapeHtml(lesson.date || (lesson.publishedAt || '').slice(0, 10))}</span>
+        ${mark}
+      </div>`;
     })
     .join('');
 }
