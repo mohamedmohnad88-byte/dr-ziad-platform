@@ -1027,8 +1027,12 @@ main {
   gap: 4px 0;
 }
 
-/* The date is one token: it must never break into what looks like two dates. */
-.analytics-meta .nowrap { white-space: nowrap; }
+/* The date gets its own line, so every card of this shape reads the same way
+   and no line ever opens with a separator. */
+.analytics-meta .meta-date {
+  flex: 0 0 100%;
+  white-space: nowrap;
+}
 
 .analytics-meta .meta-part + .meta-part::before {
   content: " — ";

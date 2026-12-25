@@ -1301,7 +1301,7 @@ function renderAnalytics() {
             <p class="analytics-meta">
               <span class="meta-part">${exam.type === 'lesson' ? 'امتحان حصة' : 'امتحان شامل'}</span>
               ${lesson ? `<span class="meta-part">${escapeHtml(lesson.title)}</span>` : ''}
-              ${exam.date ? `<span class="meta-part nowrap">${escapeHtml(exam.date)}</span>` : ''}
+              ${exam.date ? `<span class="meta-date">${escapeHtml(exam.date)}</span>` : ''}
             </p>
           </div>
           <figure class="dist-figure">
