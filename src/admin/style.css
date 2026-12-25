@@ -879,7 +879,44 @@ main {
   gap: 10px;
 }
 
-.field-inline input[type="checkbox"] { width: 18px; height: 18px; }
+/* A native checkbox is a white square on this panel: the brightest thing on the
+   page, and it reads as checked when it is not. This is the control that decides
+   whether students see an exam, so it has to be unmistakable at a glance. */
+.field-inline input[type="checkbox"],
+.admin-modal input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  margin: 0;
+  border-radius: 6px;
+  border: 1.5px solid rgba(255, 255, 255, 0.3);
+  background-color: rgba(255, 255, 255, 0.04);
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 13px 13px;
+  cursor: pointer;
+  transition: background-color 0.18s ease, border-color 0.18s ease;
+}
+
+.field-inline input[type="checkbox"]:hover,
+.admin-modal input[type="checkbox"]:hover {
+  border-color: rgba(255, 255, 255, 0.5);
+}
+
+.field-inline input[type="checkbox"]:checked,
+.admin-modal input[type="checkbox"]:checked {
+  background-color: #8c78ff;
+  border-color: #8c78ff;
+  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2.5 8.5l3.2 3.2 7.3-7.4' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
+.field-inline input[type="checkbox"]:focus-visible,
+.admin-modal input[type="checkbox"]:focus-visible {
+  outline: 2px solid rgba(140, 120, 255, 0.65);
+  outline-offset: 2px;
+}
 
 /* ─── Attendance sheet ─────────────────────────────────────────────────── */
 .attendance-sheet {
