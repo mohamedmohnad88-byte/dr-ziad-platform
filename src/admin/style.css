@@ -1021,6 +1021,33 @@ main {
   margin: 0;
   font-size: 0.76rem;
   color: var(--admin-text-muted, #9aa4b2);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 0;
+}
+
+/* The date is one token: it must never break into what looks like two dates. */
+.analytics-meta .nowrap { white-space: nowrap; }
+
+.analytics-meta .meta-part + .meta-part::before {
+  content: " — ";
+  white-space: pre;
+}
+
+.dist-figure {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.dist-figure figcaption {
+  font-size: 0.66rem;
+  color: var(--admin-text-muted, #9aa4b2);
+  white-space: nowrap;
 }
 
 .dist-svg { flex: none; }
@@ -1040,7 +1067,11 @@ main {
   margin-bottom: 2px;
 }
 
-.analytics-figures strong { font-size: 0.98rem; font-weight: 700; }
+.analytics-figures strong {
+  font-size: 0.98rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
 .analytics-figures .is-warn strong { color: #ff9b9b; }
 
 .analytics-block {

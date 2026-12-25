@@ -1190,6 +1190,20 @@ async function saveGrade(input) {
 // called an average when it is over three students, a trend only exists when
 // there are two exams to compare, and an empty screen says what it needs.
 
+// Arabic agreement: 1, 2, 3-10 and 11+ each take a different form, and a wrong
+// one reads as machine-written to anyone who speaks the language.
+function arabicCount(n, forms) {
+  const count = Math.abs(Math.round(Number(n) || 0));
+  if (count === 1) return forms.one;
+  if (count === 2) return forms.two;
+  if (count >= 3 && count <= 10) return `${count} ${forms.few}`;
+  return `${count} ${forms.many}`;
+}
+
+const pointsLabel = (n) => arabicCount(n, { one: 'نقطة واحدة', two: 'نقطتان', few: 'نقاط', many: 'نقطة' });
+const examsLabel = (n) => arabicCount(n, { one: 'امتحان واحد', two: 'امتحانان', few: 'امتحانات', many: 'امتحان' });
+const studentsLabel = (n) => arabicCount(n, { one: 'طالب واحد', two: 'طالبان', few: 'طلاب', many: 'طالب' });
+
 function percentOf(grade, exam) {
   const max = Number(exam?.maxScore) || 0;
   if (!max || grade?.score === null || grade?.score === undefined) return null;
@@ -1284,16 +1298,23 @@ function renderAnalytics() {
         <div class="analytics-card-head">
           <div>
             <h4>${escapeHtml(exam.title)}</h4>
-            <p class="analytics-meta">${exam.type === 'lesson' ? 'امتحان حصة' : 'امتحان شامل'}${lesson ? ` — ${escapeHtml(lesson.title)}` : ''}${exam.date ? ` — ${escapeHtml(exam.date)}` : ''}</p>
+            <p class="analytics-meta">
+              <span class="meta-part">${exam.type === 'lesson' ? 'امتحان حصة' : 'امتحان شامل'}</span>
+              ${lesson ? `<span class="meta-part">${escapeHtml(lesson.title)}</span>` : ''}
+              ${exam.date ? `<span class="meta-part nowrap">${escapeHtml(exam.date)}</span>` : ''}
+            </p>
           </div>
-          ${distributionSvg(percents)}
+          <figure class="dist-figure">
+            ${distributionSvg(percents)}
+            <figcaption>توزيع الدرجات</figcaption>
+          </figure>
         </div>
         <div class="analytics-figures">
           <div><span>${averageLabel(percents.length)}</span><strong>${Math.round(avg)}%</strong></div>
           <div><span>الطلاب</span><strong>${percents.length}</strong></div>
           <div><span>أقل درجة</span><strong>${Math.round(min)}%</strong></div>
           <div><span>أعلى درجة</span><strong>${Math.round(max)}%</strong></div>
-          <div class="${under ? 'is-warn' : ''}"><span>تحت 50%</span><strong>${under} من ${percents.length}</strong></div>
+          <div class="${under ? 'is-warn' : ''}"><span>تحت 50%</span><strong>${under}</strong></div>
         </div>
       </article>`;
     })
@@ -1328,7 +1349,7 @@ function renderAnalytics() {
               <span class="lesson-bar-name">${escapeHtml(r.lesson.title)}</span>
               <div class="lesson-bar"><span style="width:${Math.max(2, Math.round(r.avg))}%"></span></div>
               <span class="lesson-bar-value">${Math.round(r.avg)}%</span>
-              <span class="lesson-bar-count">${r.percents.length} ${r.percents.length === 1 ? 'طالب' : 'طلاب'}</span>
+              <span class="lesson-bar-count">${studentsLabel(r.percents.length)}</span>
             </div>`,
           )
           .join('')}
@@ -1369,14 +1390,14 @@ function renderAnalytics() {
                 r.delta === null
                   ? '<span class="trend none">امتحان واحد</span>'
                   : r.delta > 3
-                    ? `<span class="trend up">▲ ${Math.round(r.delta)} نقطة</span>`
+                    ? `<span class="trend up">▲ ${pointsLabel(r.delta)}</span>`
                     : r.delta < -3
-                      ? `<span class="trend down">▼ ${Math.round(Math.abs(r.delta))} نقطة</span>`
+                      ? `<span class="trend down">▼ ${pointsLabel(Math.abs(r.delta))}</span>`
                       : '<span class="trend flat">ثابت</span>';
               return `<div class="student-grade-row">
                 <span class="sg-name">${escapeHtml(r.student.name)}<em>${escapeHtml(r.student.code || '')}</em></span>
                 <span class="sg-avg">${Math.round(r.avg)}%</span>
-                <span class="sg-count">${r.count} ${r.count === 1 ? 'امتحان' : 'امتحانات'}</span>
+                <span class="sg-count">${examsLabel(r.count)}</span>
                 ${trend}
               </div>`;
             })
