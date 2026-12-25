@@ -1041,6 +1041,7 @@ function deleteExam(id) {
   if (confirmAction(`هل تريد حذف "${exam.title}" وكل درجاته؟`)) {
     app.repo.deleteExam(id);
     refreshExamsList();
+    renderAnalytics();
     persist('تم حذف الامتحان');
   }
 }
@@ -1115,6 +1116,7 @@ async function saveExamFromEditor() {
     if (wasEditing) app.repo.updateExam(editingExamId, payload);
     else app.repo.createExam(payload);
     refreshExamsList();
+    renderAnalytics();
     closeExamEditor();
     await persist(wasEditing ? 'تم تحديث الامتحان' : 'تم إنشاء الامتحان');
   } catch (error) {
@@ -1173,11 +1175,226 @@ async function saveGrade(input) {
     app.repo.setGrade({ examId: exam.id, studentId: input.dataset.student, score });
     await persist(score === null ? 'تم مسح الدرجة' : 'تم حفظ الدرجة');
     refreshExamsList();
+    renderAnalytics();
   } catch (error) {
     showToast(describeRefusal(error), 'error');
   } finally {
     input.classList.remove('is-busy');
   }
+}
+
+
+// ─── Grade analytics ─────────────────────────────────────────────────────
+// Everything here is computed from the exams and grades that already exist: no
+// new fields, no migration. The rules of the house are that a number is only
+// called an average when it is over three students, a trend only exists when
+// there are two exams to compare, and an empty screen says what it needs.
+
+function percentOf(grade, exam) {
+  const max = Number(exam?.maxScore) || 0;
+  if (!max || grade?.score === null || grade?.score === undefined) return null;
+  return (Number(grade.score) / max) * 100;
+}
+
+function averageOf(values) {
+  const clean = values.filter((v) => Number.isFinite(v));
+  if (!clean.length) return null;
+  return clean.reduce((a, b) => a + b, 0) / clean.length;
+}
+
+// "متوسط" is a claim. Under three students it is a number, and it is labelled as
+// what it is instead.
+function averageLabel(count) {
+  if (count === 1) return 'درجة طالب واحد';
+  if (count === 2) return 'متوسط طالبين';
+  return 'المتوسط';
+}
+
+function distributionSvg(values) {
+  const buckets = [0, 0, 0, 0];
+  values.forEach((v) => {
+    if (!Number.isFinite(v)) return;
+    const i = Math.min(3, Math.max(0, Math.floor(v / 25)));
+    buckets[i] += 1;
+  });
+  const max = Math.max(...buckets, 1);
+  const w = 8;
+  const gap = 6;
+  const height = 34;
+  const bars = buckets
+    .map((count, i) => {
+      const h = Math.max(2, Math.round((count / max) * height));
+      const x = i * (w + gap);
+      const y = height - h;
+      const tone = ['#ff8a8a', '#ffd479', '#8c78ff', '#7ee2b8'][i];
+      return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2" fill="${tone}" opacity="${count ? 0.95 : 0.25}"></rect>`;
+    })
+    .join('');
+  return `<svg class="dist-svg" width="${4 * w + 3 * gap}" height="${height}" viewBox="0 0 ${4 * w + 3 * gap} ${height}" role="img" aria-label="توزيع الدرجات">
+    ${bars}
+  </svg>`;
+}
+
+function renderAnalytics() {
+  const container = document.getElementById('analytics-body');
+  if (!container) return;
+
+  const exams = app.repo.listExams();
+  const grades = app.repo.listGrades().filter((g) => g.score !== null && g.score !== undefined);
+  const students = app.repo.listStudents();
+
+  if (!grades.length) {
+    container.innerHTML = `
+      <div class="analytics-empty glass">
+        <h3>مفيش بيانات كفاية لسه</h3>
+        <p>الشاشة دي بتحسب من الدرجات اللي بترصدها. رصّد درجات امتحان واحد على الأقل، وامتحانين لو عايز تشوف الطالب بيطلع ولا بينزل.</p>
+        <p class="analytics-hint">بتظهر هنا: متوسط كل امتحان، وتفاوت الدرجات، وكام طالب تحت النصف، وأضعف حصة، واتجاه كل طالب.</p>
+      </div>`;
+    return;
+  }
+
+  const byExam = new Map();
+  grades.forEach((g) => {
+    const key = String(g.examId);
+    if (!byExam.has(key)) byExam.set(key, []);
+    byExam.get(key).push(g);
+  });
+
+  const examRows = exams
+    .map((exam) => {
+      const rows = byExam.get(String(exam.id)) || [];
+      const percents = rows.map((g) => percentOf(g, exam)).filter((v) => v !== null);
+      return { exam, rows, percents };
+    })
+    .filter((r) => r.percents.length)
+    .sort((a, b) => new Date(b.exam.date || b.exam.createdAt) - new Date(a.exam.date || a.exam.createdAt));
+
+  const totalGraded = examRows.reduce((sum, r) => sum + r.percents.length, 0);
+  const overall = averageOf(examRows.flatMap((r) => r.percents));
+
+  const examCards = examRows
+    .map(({ exam, percents }) => {
+      const avg = averageOf(percents);
+      const min = Math.min(...percents);
+      const max = Math.max(...percents);
+      const under = percents.filter((p) => p < 50).length;
+      const lesson = exam.lessonId ? app.repo.getLesson(exam.lessonId) : null;
+      return `
+      <article class="analytics-card glass">
+        <div class="analytics-card-head">
+          <div>
+            <h4>${escapeHtml(exam.title)}</h4>
+            <p class="analytics-meta">${exam.type === 'lesson' ? 'امتحان حصة' : 'امتحان شامل'}${lesson ? ` — ${escapeHtml(lesson.title)}` : ''}${exam.date ? ` — ${escapeHtml(exam.date)}` : ''}</p>
+          </div>
+          ${distributionSvg(percents)}
+        </div>
+        <div class="analytics-figures">
+          <div><span>${averageLabel(percents.length)}</span><strong>${Math.round(avg)}%</strong></div>
+          <div><span>الطلاب</span><strong>${percents.length}</strong></div>
+          <div><span>أقل درجة</span><strong>${Math.round(min)}%</strong></div>
+          <div><span>أعلى درجة</span><strong>${Math.round(max)}%</strong></div>
+          <div class="${under ? 'is-warn' : ''}"><span>تحت 50%</span><strong>${under} من ${percents.length}</strong></div>
+        </div>
+      </article>`;
+    })
+    .join('');
+
+  // Which lesson the class struggles in: only lesson exams, and only lessons with
+  // enough marks to say anything.
+  const lessonGroups = new Map();
+  examRows
+    .filter(({ exam }) => exam.type === 'lesson' && exam.lessonId)
+    .forEach(({ exam, percents }) => {
+      const key = String(exam.lessonId);
+      if (!lessonGroups.has(key)) lessonGroups.set(key, []);
+      lessonGroups.get(key).push(...percents);
+    });
+  const lessonRows = [...lessonGroups.entries()]
+    .map(([lessonId, percents]) => ({
+      lesson: app.repo.getLesson(lessonId),
+      percents,
+      avg: averageOf(percents),
+    }))
+    .filter((r) => r.lesson)
+    .sort((a, b) => a.avg - b.avg);
+
+  const lessonBlock = lessonRows.length
+    ? `<div class="analytics-block glass">
+        <h3>أضعف الحصص</h3>
+        <p class="analytics-hint">مرتبة من الأضعف. الحصة اللي فوق هي اللي محتاجة إعادة شرح.</p>
+        ${lessonRows
+          .map(
+            (r, i) => `<div class="lesson-bar-row">
+              <span class="lesson-bar-name">${escapeHtml(r.lesson.title)}</span>
+              <div class="lesson-bar"><span style="width:${Math.max(2, Math.round(r.avg))}%"></span></div>
+              <span class="lesson-bar-value">${Math.round(r.avg)}%</span>
+              <span class="lesson-bar-count">${r.percents.length} ${r.percents.length === 1 ? 'طالب' : 'طلاب'}</span>
+            </div>`,
+          )
+          .join('')}
+      </div>`
+    : '';
+
+  // Per student: average across the exams they sat, and a direction only when
+  // there are two marks to compare.
+  const studentRows = students
+    .map((st) => {
+      const mine = examRows
+        .map(({ exam, rows }) => {
+          const g = rows.find((r) => String(r.studentId) === String(st.id));
+          if (!g) return null;
+          const p = percentOf(g, exam);
+          return p === null ? null : { p, date: new Date(exam.date || exam.createdAt).getTime(), title: exam.title };
+        })
+        .filter(Boolean)
+        .sort((a, b) => a.date - b.date);
+      if (!mine.length) return null;
+      const avg = averageOf(mine.map((m) => m.p));
+      const first = mine[0].p;
+      const last = mine[mine.length - 1].p;
+      const delta = mine.length >= 2 ? last - first : null;
+      return { student: st, avg, count: mine.length, delta };
+    })
+    .filter(Boolean)
+    .sort((a, b) => b.avg - a.avg);
+
+  const studentBlock = studentRows.length
+    ? `<div class="analytics-block glass">
+        <h3>الطلاب</h3>
+        <p class="analytics-hint">${studentRows.length >= 3 ? 'مرتبين من الأعلى.' : 'أقل من ثلاثة طلاب رصدتلهم درجات، فمفيش مقارنة بينهم.'}</p>
+        <div class="student-grade-table">
+          ${studentRows
+            .map((r) => {
+              const trend =
+                r.delta === null
+                  ? '<span class="trend none">امتحان واحد</span>'
+                  : r.delta > 3
+                    ? `<span class="trend up">▲ ${Math.round(r.delta)} نقطة</span>`
+                    : r.delta < -3
+                      ? `<span class="trend down">▼ ${Math.round(Math.abs(r.delta))} نقطة</span>`
+                      : '<span class="trend flat">ثابت</span>';
+              return `<div class="student-grade-row">
+                <span class="sg-name">${escapeHtml(r.student.name)}<em>${escapeHtml(r.student.code || '')}</em></span>
+                <span class="sg-avg">${Math.round(r.avg)}%</span>
+                <span class="sg-count">${r.count} ${r.count === 1 ? 'امتحان' : 'امتحانات'}</span>
+                ${trend}
+              </div>`;
+            })
+            .join('')}
+        </div>
+      </div>`
+    : '';
+
+  container.innerHTML = `
+    <div class="analytics-summary glass">
+      <div><span>امتحانات فيها درجات</span><strong>${examRows.length}</strong></div>
+      <div><span>درجات مرصودة</span><strong>${totalGraded}</strong></div>
+      <div><span>${totalGraded >= 3 ? 'المتوسط العام' : 'المتوسط العام (عينة صغيرة)'}</span><strong>${overall === null ? '—' : Math.round(overall) + '%'}</strong></div>
+    </div>
+    ${examRows.length ? `<div class="analytics-grid">${examCards}</div>` : ''}
+    ${lessonBlock}
+    ${studentBlock}
+  `;
 }
 
 // ─── Settings ─────────────────────────────────────────────────────────────
@@ -1392,6 +1609,11 @@ function startDashboard() {
     if (btn.dataset.action === 'exam-grades') openExamGrades(app.repo.getExam(btn.dataset.id));
   });
 
+  // Analytics re-renders when he opens the section, so it is never stale.
+  document.querySelector('.admin-nav a[href="#analytics"]')?.addEventListener('click', () => {
+    renderAnalytics();
+  });
+
   // Settings
   document.getElementById('save-settings-btn').addEventListener('click', saveSettings);
 
@@ -1416,6 +1638,7 @@ function hideAdminLogin() {
   if (gate) gate.hidden = true;
   document.getElementById('admin-app').hidden = false;
   document.querySelector('.admin-nav')?.removeAttribute('hidden');
+  renderAnalytics();
 }
 
 function wireAdminLogin() {

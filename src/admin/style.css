@@ -968,3 +968,159 @@ main {
   color: var(--admin-text-muted, #9aa4b2);
   font-size: 0.8rem;
 }
+
+/* ─── Grade analytics ──────────────────────────────────────────────────── */
+.analytics-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  padding: 1.1rem 1.4rem;
+  border-radius: var(--admin-radius);
+  margin-bottom: 1rem;
+}
+
+.analytics-summary span {
+  display: block;
+  font-size: 0.78rem;
+  color: var(--admin-text-muted, #9aa4b2);
+  margin-bottom: 4px;
+}
+
+.analytics-summary strong {
+  font-size: 1.4rem;
+  font-weight: 800;
+}
+
+.analytics-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 12px;
+  margin-bottom: 1rem;
+}
+
+.analytics-card {
+  padding: 1rem 1.15rem;
+  border-radius: var(--admin-radius);
+}
+
+.analytics-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.analytics-card-head h4 {
+  margin: 0 0 4px;
+  font-size: 0.98rem;
+  line-height: 1.5;
+}
+
+.analytics-meta {
+  margin: 0;
+  font-size: 0.76rem;
+  color: var(--admin-text-muted, #9aa4b2);
+}
+
+.dist-svg { flex: none; }
+
+.analytics-figures {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  padding-top: 10px;
+}
+
+.analytics-figures span {
+  display: block;
+  font-size: 0.7rem;
+  color: var(--admin-text-muted, #9aa4b2);
+  margin-bottom: 2px;
+}
+
+.analytics-figures strong { font-size: 0.98rem; font-weight: 700; }
+.analytics-figures .is-warn strong { color: #ff9b9b; }
+
+.analytics-block {
+  padding: 1.1rem 1.4rem;
+  border-radius: var(--admin-radius);
+  margin-bottom: 1rem;
+}
+
+.analytics-block h3 { margin: 0 0 4px; font-size: 1rem; }
+
+.analytics-hint {
+  margin: 0 0 12px;
+  font-size: 0.78rem;
+  color: var(--admin-text-muted, #9aa4b2);
+  line-height: 1.7;
+}
+
+.lesson-bar-row {
+  display: grid;
+  grid-template-columns: 1.4fr 2fr 48px 64px;
+  gap: 10px;
+  align-items: center;
+  padding: 7px 0;
+  font-size: 0.85rem;
+}
+
+.lesson-bar {
+  /* flex, so the fill starts at the inline start: on the right in this RTL page */
+  display: flex;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.lesson-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #8c78ff, #6ee7ff);
+}
+
+.lesson-bar-value { font-weight: 700; text-align: center; }
+.lesson-bar-count { font-size: 0.72rem; color: var(--admin-text-muted, #9aa4b2); text-align: center; }
+
+.student-grade-table { display: flex; flex-direction: column; gap: 4px; }
+
+.student-grade-row {
+  display: grid;
+  grid-template-columns: 1.6fr 60px 90px 110px;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  font-size: 0.88rem;
+}
+
+.sg-name { display: flex; flex-direction: column; }
+.sg-name em { font-style: normal; font-size: 0.72rem; color: var(--admin-text-muted, #9aa4b2); }
+.sg-avg { font-weight: 700; text-align: center; }
+.sg-count { font-size: 0.75rem; color: var(--admin-text-muted, #9aa4b2); text-align: center; }
+.trend { font-size: 0.78rem; text-align: center; }
+.trend.up { color: #7ee2b8; }
+.trend.down { color: #ff9b9b; }
+.trend.flat, .trend.none { color: var(--admin-text-muted, #9aa4b2); }
+
+.analytics-empty {
+  padding: 2rem 1.5rem;
+  border-radius: var(--admin-radius);
+  text-align: center;
+}
+
+.analytics-empty h3 { margin: 0 0 8px; font-size: 1.05rem; }
+.analytics-empty p { margin: 0 auto 8px; max-width: 46ch; font-size: 0.86rem; line-height: 1.8; color: var(--admin-text-muted, #9aa4b2); }
+.analytics-empty .analytics-hint { font-size: 0.8rem; }
+
+@media (max-width: 720px) {
+  .analytics-summary { grid-template-columns: 1fr; }
+  .analytics-figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .student-grade-row { grid-template-columns: 1.4fr 50px 80px; }
+  .student-grade-row .trend { grid-column: 1 / -1; text-align: start; }
+}
