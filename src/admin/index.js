@@ -20,6 +20,15 @@ let selectedAttendanceLesson = null;
 
 // ─── Helpers ──────────────────────────────────────────────────────────────
 
+// Anything optional that reaches the page goes through here. A missing
+// description, a missing count or a missing nested field used to print
+// "undefined" straight into the row.
+const text = (value) => (value === null || value === undefined ? '' : String(value));
+const num = (value, fallback = 0) => {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : fallback;
+};
+
 function escapeHtml(value) {
   return String(value ?? '')
     .replace(/&/g, '&amp;')
@@ -111,7 +120,7 @@ function refreshDashboard() {
     const student = app.repo.getStudent(t.studentId);
     const label = t.type === 'recharge' ? 'شحن' : 'شراء';
     return `<div class="activity-item">
-      <strong>${label}</strong> ${student?.name || 'غير معروف'} — ${t.amount} ج.م
+      <strong>${label}</strong> ${escapeHtml(student?.name || 'غير معروف')} — ${num(t.amount)} ج.م
     </div>`;
   });
 
@@ -156,7 +165,7 @@ function refreshStudentsTable() {
         <div class="student-grade">${s.grade ? escapeHtml(s.grade) : '<span class="muted-missing">بدون صف</span>'}</div>
         <div class="student-phone">${loginPhone || '<span class="muted-missing">بدون رقم</span>'}</div>
         <div><span class="status-badge ${s.status}">${s.status === 'active' ? 'نشط' : 'غير نشط'}</span></div>
-        <div>${wallet.toFixed(2)} ج.م</div>
+        <div>${num(wallet).toFixed(2)} ج.م</div>
         <div class="student-actions">
           <button class="action-btn" data-action="edit-student" data-id="${s.id}">تعديل</button>
           <button class="action-btn" data-action="student-credentials" data-id="${s.id}">بيانات الدخول</button>
@@ -422,7 +431,7 @@ function refreshPendingRecharges() {
       return `<div class="student-row">
         <div>${student?.name || 'طالب محذوف'}</div>
         <div class="student-code">${request.code}</div>
-        <div>${request.amount} ج.م</div>
+        <div>${num(request.amount)} ج.م</div>
         <div class="student-actions">
           <button class="action-btn" data-action="approve" data-id="${request.id}">موافقة</button>
           <button class="action-btn danger" data-action="reject" data-id="${request.id}">رفض</button>
@@ -471,10 +480,10 @@ function refreshLessonsList() {
       const resources = app.repo.getResourcesForLesson(l.id).length;
       return `<div class="lesson-item glass">
         <div class="lesson-item-info">
-          <h4>${l.title}</h4>
-          <p>${l.description}</p>
+          <h4>${escapeHtml(l.title)}</h4>
+          ${l.description ? `<p>${escapeHtml(l.description)}</p>` : ''}
           <div class="lesson-meta">
-            <span class="price">${l.price > 0 ? l.price + ' ج.م' : 'مجاني'}</span>
+            <span class="price">${num(l.price) > 0 ? num(l.price) + ' ج.م' : 'مجاني'}</span>
             <span>${l.hasVideo ? 'فيديو' : 'بدون فيديو'}</span>
             <span class="status-badge ${l.status === 'available' ? 'available' : 'unavailable'}">${
               l.status === 'available' ? 'متاح' : 'غير متاح'
@@ -748,7 +757,7 @@ function refreshRechargeTable() {
       const student = c.usedBy ? app.repo.getStudent(c.usedBy) : null;
       return `<div class="student-row">
         <div class="student-code">${c.code}</div>
-        <div>${c.amount} ج.م</div>
+        <div>${num(c.amount)} ج.م</div>
         <div>
           <span class="status-badge ${c.status === 'used' ? 'used' : 'unused'}">${c.status === 'used' ? 'تم الاستخدام' : 'غير مستخدم'}</span>
         </div>
@@ -870,9 +879,9 @@ function refreshTransactionsTable() {
       const student = app.repo.getStudent(t.studentId);
       return `<div class="student-row">
         <div>${t.type === 'recharge' ? 'شحن' : 'شراء'}</div>
-        <div>${t.amount} ج.م</div>
+        <div>${num(t.amount)} ج.م</div>
         <div>${student?.name || '—'}</div>
-        <div>${t.balanceAfter !== null ? t.balanceAfter + ' ج.م' : '—'}</div>
+        <div>${t.balanceAfter === null || t.balanceAfter === undefined ? '—' : `${num(t.balanceAfter)} ج.م`}</div>
         <div>${formatDateTime(t.createdAt)}</div>
         <div class="student-actions">
           <button class="action-btn danger" data-action="delete-transaction" data-id="${t.id}">حذف</button>
@@ -898,11 +907,11 @@ function refreshResourcesList() {
       const lesson = app.repo.getLesson(r.lessonId);
       return `<div class="lesson-item glass">
         <div class="lesson-item-info">
-          <h4>${r.title}</h4>
-          <p>مرتبط بـ: ${lesson?.title || 'غير محدد'}</p>
+          <h4>${escapeHtml(r.title || 'مصدر')}</h4>
+          <p>مرتبط بـ: ${escapeHtml(lesson?.title || 'غير محدد')}</p>
           <div class="lesson-meta">
-            <span>${r.type}</span>
-            <a href="${r.url}" target="_blank" class="resource-link">فتح الرابط</a>
+            <span>${escapeHtml(r.type || 'ملف')}</span>
+            <a href="${escapeHtml(r.url || '#')}" target="_blank" rel="noopener" class="resource-link">فتح الرابط</a>
           </div>
         </div>
         <div class="lesson-actions">
@@ -945,8 +954,8 @@ function refreshAnnouncementsList() {
   container.innerHTML = announcements
     .map((a) => `<div class="lesson-item glass">
       <div class="lesson-item-info">
-        <h4>${a.title} ${a.published ? '' : '<span class="status-badge unpublished">(غير منشور)</span>'}</h4>
-        <p>${a.body}</p>
+        <h4>${escapeHtml(a.title)} ${a.published ? '' : '<span class="status-badge unpublished">(غير منشور)</span>'}</h4>
+        ${a.body ? `<p>${escapeHtml(a.body)}</p>` : ''}
         <div class="lesson-meta">
           <span>الجمهور: ${a.audience === 'all' ? 'كل الطلاب' : 'مجموعة محددة'}</span>
           <span>${formatDate(a.createdAt)}</span>
@@ -1009,7 +1018,7 @@ function refreshExamsList() {
       return `<div class="lesson-item glass">
         <div class="lesson-item-info">
           <h4>${escapeHtml(e.title)} <span class="badge ${e.type === 'lesson' ? 'free' : 'purchased'}">${examTypeLabel(e.type)}</span></h4>
-          <p>${lesson ? escapeHtml(lesson.title) : 'امتحان عام'} — ${escapeHtml(e.date || '')}</p>
+          <p>${lesson ? escapeHtml(lesson.title) : 'امتحان عام'}${e.date ? ` — ${escapeHtml(e.date)}` : ''}</p>
           <div class="lesson-meta">
             <span>من ${Number(e.maxScore) || 0}</span>
             <span>${marked} درجة مرصودة</span>
@@ -1063,7 +1072,10 @@ function openExamEditor(exam = null) {
   examEl('f-exam-type').value = exam?.type === 'lesson' ? 'lesson' : 'comprehensive';
   examEl('f-exam-max').value = String(exam?.maxScore ?? 20);
   examEl('f-exam-date').value = exam?.date || new Date().toISOString().split('T')[0];
-  examEl('f-exam-published').checked = exam ? exam.published !== false : true;
+  // A new exam starts as a draft. An exam that shows a mark to students before
+  // he meant it is worse than one he forgets to publish, and the list flags
+  // drafts plainly so forgetting is visible rather than silent.
+  examEl('f-exam-published').checked = exam ? exam.published === true : false;
   refreshExamLessonOptions(exam?.lessonId || '');
   examEl('exam-lesson-field').hidden = examEl('f-exam-type').value !== 'lesson';
   setExamError('');

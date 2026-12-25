@@ -88,6 +88,14 @@ function toast(message, tone = 'success') {
 
 // Only https links are rendered as links or thumbnails, so an admin-typed value
 // can never become a javascript: URL in a student's browser.
+// Optional fields reach the page through these: a lesson with no description
+// renders nothing rather than the word "undefined".
+const text = (value) => (value === null || value === undefined ? '' : String(value));
+const num = (value, fallback = 0) => {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : fallback;
+};
+
 function escapeHtml(value) {
   return String(value ?? '')
     .replace(/&/g, '&amp;')
@@ -318,7 +326,7 @@ function renderLessons(filter = 'all') {
         <h4>${title}</h4>
         ${shortDescription ? `<p>${escapeHtml(shortDescription)}</p>` : ''}
         <div class="lesson-card-footer">
-          <span class="price">${lesson.price > 0 ? lesson.price + ' ج.م' : 'مجاني'}</span>
+          <span class="price">${num(lesson.price) > 0 ? num(lesson.price) + ' ج.م' : 'مجاني'}</span>
           ${canAccess
             ? `<button class="btn btn-primary btn-sm btn-view" data-id="${lesson.id}" type="button">شاهد الآن</button>`
             : `<button class="btn btn-ghost btn-sm btn-buy" data-id="${lesson.id}" type="button">شراء</button>`}
@@ -457,8 +465,8 @@ function renderAnnouncements() {
   announcementsList.innerHTML = items
     .map((a) => `
       <div class="announcement-item">
-        <h5>${a.title}</h5>
-        <p>${a.body}</p>
+        <h5>${escapeHtml(a.title)}</h5>
+        ${a.body ? `<p>${escapeHtml(a.body)}</p>` : ''}
       </div>
     `)
     .join('');
@@ -559,8 +567,8 @@ async function openLesson(lessonId) {
   const embed = media.youtubeId ? youtubeEmbedUrl(media.youtubeId) : '';
   const mp4 = safeUrl(media.mp4Url);
 
-  modalTitle.textContent = lesson.title;
-  modalDesc.textContent = lesson.description;
+  modalTitle.textContent = text(lesson.title);
+  modalDesc.textContent = text(lesson.description);
 
   if (embed) {
     playerContainer.innerHTML = `
@@ -593,7 +601,7 @@ async function openLesson(lessonId) {
     : resources
         .map((resource) => {
           const href = safeUrl(resource.url);
-          const label = `📄 ${resource.title || 'مرفق'}`;
+          const label = `📄 ${escapeHtml(resource.title || 'مرفق')}`;
           return href
             ? `<li><a href="${href}" target="_blank" rel="noopener">${label}</a></li>`
             : `<li>${label}</li>`;
