@@ -35,7 +35,6 @@
             <picture>
               <source media="(max-width: 720px)" srcset="/assets/hero/hero-photo-mobile.webp" type="image/webp" />
               <img
-                class="hero-depth-fallback"
                 src="/assets/hero/hero-photo-desktop.webp"
                 alt=""
                 aria-hidden="true"
@@ -52,7 +51,7 @@
                 منصة التميز في الأحياء الطبية
               </div>
 
-              <h1 class="hero-title hero-enter">
+              <h1 class="hero-enter">
                 إتقان الأحياء من <span class="highlight">الفهم الخلوي</span> حتى التميز الأكاديمي
               </h1>
 
@@ -101,40 +100,40 @@
               <p class="section-sub reveal">صُممت الرؤية التعليمية للمنصة لتلبي التحديات الأكاديمية بطرق تفاعلية غير تقليدية.</p>
             </div>
 
-            <div class="bento-grid">
-              <article class="bento-card bento-wide glass reveal">
-                <div class="bento-icon">
+            <div>
+              <article class="glass reveal">
+                <div>
                   <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="var(--cyan-bio)" stroke-width="2">
                     <circle cx="12" cy="12" r="10"/>
                     <path d="M12 2a7 7 0 1 0 10 10"/>
                     <path d="M12 12L2 12"/>
                   </svg>
                 </div>
-                <div class="bento-content">
+                <div>
                   <h3>شرح معمق بالرسومات ثلاثية الأبعاد</h3>
                   <p>نكسر حواجز الحفظ المجرد عبر تحويل آليات الخلية والـ DNA إلى نماذج مرئية تفاعلية ترسخ الفهم في الذاكرة طويلة المدى.</p>
                 </div>
               </article>
 
-              <article class="bento-card glass reveal">
-                <div class="bento-icon">
+              <article class="glass reveal">
+                <div>
                   <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="var(--purple-bio)" stroke-width="2">
                     <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>
                   </svg>
                 </div>
-                <div class="bento-content">
+                <div>
                   <h3>تطبيقات عمليّة وامتحانات شاملة</h3>
                   <p>أسئلة تغطي كافة مستويات التفكير (تذكر، تحليل، تركيب) مع حلول مصورة وشرح أفكار الإجابات النموذجية.</p>
                 </div>
               </article>
 
-              <article class="bento-card glass reveal">
-                <div class="bento-icon">
+              <article class="glass reveal">
+                <div>
                   <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="var(--emerald-bio)" stroke-width="2">
                     <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
                   </svg>
                 </div>
-                <div class="bento-content">
+                <div>
                   <h3>متابعة وتقييم دوري مستمر</h3>
                   <p>تقارير قياس الأداء الفردية تساعد الطالب على تحديد نقاط القوة ومعالجة الثغرات أولاً بأول.</p>
                 </div>
@@ -212,24 +211,22 @@
         </section>
 
         <!-- Doctor Bio Section -->
-        <section class="doctor-bio" id="about">
+        <section id="about">
           <div class="section-inner">
-            <div class="bio-avatar-wrapper reveal">
-              <div class="bio-avatar-glow"></div>
+            <div class="reveal">
               <picture>
                 <source type="image/webp" srcset="/assets/doctor/dr-ziad-casual-transparent.webp" />
                 <img
                   src="/assets/doctor/dr-ziad-casual-transparent.png"
                   alt="دكتور زياد محمود"
-                  class="bio-avatar-img"
                   loading="lazy"
                   decoding="async"
                 />
               </picture>
             </div>
 
-            <div class="bio-content reveal">
-              <span class="bio-tag">عن محاضر المسار</span>
+            <div class="reveal">
+              <span>عن محاضر المسار</span>
               <h2>د. زياد محمود</h2>
               <p>
                 طبيب ومحاضر مادة الأحياء. يعتمد في أسلوبه على ربط الجانب النظري بالجانب الطبي والتطبيقي.
@@ -244,7 +241,7 @@
 
         <!-- Footer -->
         <footer class="footer">
-          <div class="footer-content">
+          <div>
             <div class="footer-brand">
               <span class="brand-title">د. زياد محمود</span>
               <span class="brand-sub">PLATFORM</span>
@@ -255,7 +252,7 @@
               <a href="#portal" data-portal-entry>بوابة الطالب</a>
               <a href="#about">عن الدكتور</a>
             </div>
-            <p class="footer-rights">جميع الحقوق محفوظة © 2026 — منصة الأحياء التعليمية</p>
+            <p>جميع الحقوق محفوظة © 2026 — منصة الأحياء التعليمية</p>
           </div>
         </footer>
       </main>
@@ -281,7 +278,7 @@
       <div class="portal-main">
         <div class="section-inner portal-dashboard">
           <div class="portal-hero">
-            <div class="portal-hero-copy">
+            <div>
               <span class="eyebrow">لوحة الطالب</span>
               <h1 class="portal-greeting">أهلاً بك، <span id="greeting-name">...</span></h1>
               <p class="portal-sub">ملخص سريع لمحفظتك ومحاضراتك وحضورك.</p>
@@ -337,8 +334,8 @@
               </div>
             </aside>
 
-            <div class="dashboard-main">
-              <section class="student-section">
+            <div>
+              <section>
                 <div class="section-header">
                   <h3>المحاضرات المتاحة</h3>
                   <div class="filter-tabs">
@@ -352,7 +349,7 @@
                 </div>
               </section>
 
-              <section class="student-section">
+              <section>
                 <div class="section-header">
                   <h3>الامتحانات والدرجات</h3>
                   <span id="exams-summary" class="exams-summary"></span>
@@ -362,7 +359,7 @@
                 </div>
               </section>
 
-              <section class="student-section">
+              <section>
                 <div class="section-header">
                   <h3>سجل الحضور</h3>
                   <span id="attendance-summary" class="exams-summary"></span>

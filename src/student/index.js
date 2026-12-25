@@ -440,7 +440,7 @@ function renderAttendanceSheet() {
       const status = records.get(String(lesson.id)) || '';
       const mark = status === 'present' ? '<span class="att-mark ok">✓</span>' : status === 'absent' ? '<span class="att-mark no">✗</span>' : '<span class="att-mark none">—</span>';
       return `<div class="attendance-row">
-        <span class="attendance-title">${escapeHtml(lesson.title)}</span>
+        <span>${escapeHtml(lesson.title)}</span>
         <span class="attendance-date">${escapeHtml(lesson.date || (lesson.publishedAt || '').slice(0, 10))}</span>
         ${mark}
       </div>`;

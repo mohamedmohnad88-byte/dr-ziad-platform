@@ -1159,3 +1159,242 @@ main {
   .student-grade-row { grid-template-columns: 1.4fr 50px 80px; }
   .student-grade-row .trend { grid-column: 1 / -1; text-align: start; }
 }
+
+/* ─── Components the markup has always used ─────────────────────────────
+   Every class in this block is applied in admin.html or in the admin JS and
+   none of them had a rule, so the panels they build painted nothing. The
+   values are the ones the rest of the dashboard already uses: the same glass
+   surface, the same 12px radius, the same muted secondary text. */
+
+.glass {
+  background: var(--admin-glass);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--admin-glass-border);
+  border-radius: var(--admin-radius);
+}
+
+/* The nav is fixed at 72px, so every section has to start below it or its
+   title hides behind the bar. #dashboard used to carry 3rem on its own, which
+   was not enough either. */
+.dashboard,
+.lessons-section,
+.attendance-section,
+.recharge-section,
+.transactions-section,
+.resources-section,
+.announcements-section,
+.exams-section,
+.analytics-section,
+.settings-section {
+  padding: calc(72px + 1.5rem) 0 4rem;
+}
+
+@media (max-width: 720px) {
+  .dashboard,
+  .lessons-section,
+  .attendance-section,
+  .recharge-section,
+  .transactions-section,
+  .resources-section,
+  .announcements-section,
+  .exams-section,
+  .analytics-section,
+  .settings-section {
+    padding-top: calc(64px + 1.25rem);
+  }
+}
+
+.section-title {
+  margin: 0 0 1.5rem;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--admin-text);
+}
+
+/* Lesson, exam and announcement rows all share this shape. */
+.lessons-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.lesson-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 1.25rem;
+}
+
+.lesson-item-info { min-width: 0; }
+
+.lesson-item-info h4 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0 0 0.35rem;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--admin-text);
+}
+
+.lesson-item-info p {
+  margin: 0 0 0.45rem;
+  font-size: 0.85rem;
+  color: var(--admin-text-muted);
+}
+
+.lesson-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.9rem;
+  font-size: 0.78rem;
+  color: var(--admin-text-muted);
+}
+
+.price { color: var(--admin-cyan); font-weight: 600; }
+
+.lesson-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  flex: none;
+}
+
+/* Status and type pills. The state class comes from the record, so each one
+   needs a colour or the pill says nothing. */
+.badge,
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1rem 0.55rem;
+  border-radius: 999px;
+  border: 1px solid var(--admin-glass-border);
+  background: rgba(255, 255, 255, 0.07);
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.7;
+  white-space: nowrap;
+  color: var(--admin-text-muted);
+}
+
+.badge.free {
+  color: #9fe9ff;
+  border-color: rgba(110, 231, 255, 0.34);
+  background: rgba(110, 231, 255, 0.1);
+}
+
+.badge.purchased {
+  color: #d9c6ff;
+  border-color: rgba(169, 112, 255, 0.34);
+  background: rgba(169, 112, 255, 0.12);
+}
+
+.status-badge.available,
+.status-badge.present,
+.status-badge.active,
+.status-badge.used {
+  color: #8ef0c0;
+  border-color: rgba(142, 240, 192, 0.32);
+  background: rgba(142, 240, 192, 0.1);
+}
+
+.status-badge.unavailable,
+.status-badge.absent,
+.status-badge.inactive {
+  color: #ff9b9b;
+  border-color: rgba(255, 155, 155, 0.32);
+  background: rgba(255, 155, 155, 0.1);
+}
+
+.status-badge.unpublished,
+.status-badge.pending {
+  color: #ffd479;
+  border-color: rgba(255, 212, 121, 0.32);
+  background: rgba(255, 212, 121, 0.1);
+}
+
+.status-badge.unused,
+.status-badge.unknown { color: var(--admin-text-muted); }
+
+.empty-message {
+  padding: 2rem 1rem;
+  text-align: center;
+  font-size: 0.9rem;
+  color: var(--admin-text-muted);
+}
+
+.stat-icon {
+  width: 46px;
+  height: 46px;
+  margin: 0 auto 0.75rem;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  border: 1px solid var(--admin-glass-border);
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 1.3rem;
+  line-height: 1;
+}
+
+.grid-2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 1.5rem;
+}
+
+.recharge-generator {
+  padding: 1.5rem;
+  margin-bottom: 1.5rem;
+}
+
+.recharge-generator h3 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--admin-text);
+}
+
+.generator-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.generator-controls label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+  color: var(--admin-text-muted);
+}
+
+.recharge-history { margin-bottom: 2rem; }
+
+.recharge-history h3 {
+  margin: 0 0 0.9rem;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--admin-text);
+}
+
+.student-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  justify-content: flex-end;
+}
+
+.student-grade { color: var(--admin-text-muted); }
+
+.lesson-bar-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
