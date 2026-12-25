@@ -430,7 +430,7 @@ function refreshPendingRecharges() {
       const student = app.repo.getStudent(request.studentId);
       return `<div class="student-row">
         <div>${student?.name || 'طالب محذوف'}</div>
-        <div class="student-code">${request.code}</div>
+        <div class="student-code">${request.code || '—'}</div>
         <div>${num(request.amount)} ج.م</div>
         <div class="student-actions">
           <button class="action-btn" data-action="approve" data-id="${request.id}">موافقة</button>
@@ -721,7 +721,7 @@ function refreshAttendanceTable() {
                 ${r.status === 'present' ? 'حاضر' : r.status === 'absent' ? 'غائب' : 'غير محدد'}
               </span>
             </div>
-            <div>${r.updatedAt ? formatDateTime(r.updatedAt) : '—'}</div>
+            <div class="row-date">${r.updatedAt ? formatDateTime(r.updatedAt) : '—'}</div>
             <div class="student-actions">
               <button class="action-btn" data-action="mark-present" data-id="${r.student.id}">حاضر</button>
               <button class="action-btn" data-action="mark-absent" data-id="${r.student.id}">غائب</button>
@@ -762,7 +762,7 @@ function refreshRechargeTable() {
           <span class="status-badge ${c.status === 'used' ? 'used' : 'unused'}">${c.status === 'used' ? 'تم الاستخدام' : 'غير مستخدم'}</span>
         </div>
         <div>${student?.name || '—'}</div>
-        <div>${formatDate(c.createdAt)}</div>
+        <div class="row-date">${formatDate(c.createdAt)}</div>
         <div class="student-actions">
           ${c.status === 'used'
             ? '<span class="muted-note">مستخدم — بيتحفظ</span>'
@@ -882,7 +882,7 @@ function refreshTransactionsTable() {
         <div>${num(t.amount)} ج.م</div>
         <div>${student?.name || '—'}</div>
         <div>${t.balanceAfter === null || t.balanceAfter === undefined ? '—' : `${num(t.balanceAfter)} ج.م`}</div>
-        <div>${formatDateTime(t.createdAt)}</div>
+        <div class="row-date">${formatDateTime(t.createdAt)}</div>
         <div class="student-actions">
           <button class="action-btn danger" data-action="delete-transaction" data-id="${t.id}">حذف</button>
         </div>

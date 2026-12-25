@@ -1398,3 +1398,14 @@ main {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Date cells. Every cell in a .student-row is flex:1, so a formatted date got
+   an equal share and wrapped into two fragments that read like two values.
+   The date takes exactly its own width and never breaks; the rest share what
+   is left. */
+.student-row .row-date {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  font-size: 0.82rem;
+  color: var(--admin-text-muted);
+}
